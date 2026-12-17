@@ -61,13 +61,14 @@ impl Default for ExpirationUnits {
 pub struct PageCache {
     #[serde(skip)]
     inner: PathBuf,
+    // TODO: Eventually, create a trait to hold cache define type.
     cache: HashMap<Url, PathBuf>,
-    expiration_duration: ExpirationUnits,
+    // TODO: Relocate this to the traits above
     cache_dir: PathBuf,
+    expiration_duration: ExpirationUnits,
 }
 
-// the whole idea behind this was to store information from blender with minimal connectivity
-// interface as possible. Rely on cache if we need to lookup again. This separate us from ChatGPT and other LLM agents.
+// Store information from blender using minimal interface as possible.
 impl PageCache {
     const CACHE_DIR: &str = "cache";
     const CONFIG_NAME: &str = "cache.json";

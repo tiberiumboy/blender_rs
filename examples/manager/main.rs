@@ -7,9 +7,9 @@ use blender_rs::{
     manager::Manager,
     utils,
 };
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand}; // TODO: I only want to use clap for examples, but not include with the whole library itself.
 use semver::Version;
-use std::{fs, path::PathBuf}; // TODO: I only want to use clap for examples, but not include with the whole library itself.
+use std::{fs, path::PathBuf};
 
 #[derive(Subcommand, Debug)]
 enum Command {

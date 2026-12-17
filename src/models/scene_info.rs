@@ -131,7 +131,7 @@ impl SceneInfo {
             scene_info.output = render
                 .get_string("pic")
                 .parse::<PathBuf>()
-                .map_err(|e| BlenderError::PythonError(e.to_string()))?;
+                .map_err(|_| BlenderError::InvalidFile("Unable to parse \"pic\" info!".into()))?;
 
             scene_info.scenes.push(scene);
         }

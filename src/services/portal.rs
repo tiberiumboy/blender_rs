@@ -48,29 +48,22 @@ impl Portal {
 
     // function generator for closures in regex patterns.
     fn generate_blender_category(
-        parent: &Url,
-        url: &str,
+        // parent: &Url,
+        // url: &str,
+        path: &Url,
         major: u64,
         minor: u64,
         download_path: &Path,
         cache: &mut PageCache,
     ) -> Option<BlenderCategory> {
-        // create the link for blender category location
-        let url = match parent.join(url) {
-            Ok(path) => path,
-            Err(e) => {
-                eprintln!("unable to join paths! {e:?}");
-                return None;
-            }
-        };
-
         // Append the download path to the category's folder path.
         // E.g. ~/Downloads/Blender/Blender4.2/
         let destination_path = download_path.join(Self::get_parent(major, minor));
 
-        if let Ok(content) = &cache.fetch_or_update(&url) {
-            if let Ok(links) = BlenderCategory::parse_content(&content, &url, &destination_path) {
-                return Some(BlenderCategory::new(url, major, minor, links));
+        if let Ok(content) = &cache.fetch_or_update(&path) {
+            if let Ok(links) = BlenderCategory::parse_content(&content, &path, &destination_path) {
+                // TODO: Remove clone to avoid memory allocation
+                return Some(BlenderCategory::new(path.clone(), major, minor, links));
             }
         }
         None
@@ -107,15 +100,16 @@ impl Portal {
                     None => return map,
                 };
 
-                if let Some(category) = Portal::generate_blender_category(
-                    &parent,
-                    url,
-                    version.major,
-                    version.minor,
-                    download_path.as_ref(),
-                    cache,
-                ) {
-                    map.push(category);
+                if let Ok(path) = parent.join(url) {
+                    if let Some(category) = Portal::generate_blender_category(
+                        &path,
+                        version.major,
+                        version.minor,
+                        download_path.as_ref(),
+                        cache,
+                    ) {
+                        map.push(category);
+                    }
                 }
                 map
             },
@@ -259,7 +253,7 @@ pub mod tests {
     #[test]
     fn assure_generate_blender_category_succeed() {
         let base = Url::parse(Portal::ROOT_URL).expect("Should parse successfully?");
-        let url = "Blender5.2/";
+        let url = base.join("Blender5.2/").expect("Should join successfully?");
         let major = 5;
         let minor = 2;
         // need a valid download path...
@@ -267,8 +261,13 @@ pub mod tests {
         let mut cache = PageCache::default();
 
         let category =
-            Portal::generate_blender_category(&base, url, major, minor, &download_path, &mut cache);
+            Portal::generate_blender_category(&url, major, minor, &download_path, &mut cache);
         assert!(category.is_some());
+
+        // TODO: How do I make it return None?
+        let url = Url::parse("http://badurl").expect("Should parse succcessfully?");
+        let category =
+            Portal::generate_blender_category(&url, major, minor, &download_path, &mut cache);
     }
 
     #[test]

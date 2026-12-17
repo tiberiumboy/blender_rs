@@ -44,7 +44,7 @@ pub enum ManagerError {
     },
     RequestError(String),
     IoError(std::io::Error),
-    Category(category::BlenderCategoryError),
+    // Category(category::BlenderCategoryError),    TODO: Remove this - no longer seems necessary
     UrlParseError(String),
     PageCacheError(String),
     BlenderError {

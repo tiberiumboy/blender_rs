@@ -1,4 +1,4 @@
-use crate::blender::Blender;
+use crate::blender::{Blender, BlenderError};
 use crate::services::packages::BlenderPath;
 use crate::services::packages::{download_link::DownloadLink, package::Package};
 use crate::utils::{get_extension, get_valid_arch};
@@ -187,12 +187,12 @@ impl BlenderCategory {
         &mut self,
         download_path: impl AsRef<Path>,
         target_version: &Version,
-    ) -> Result<Blender, BlenderCategoryError> {
+    ) -> Result<Blender, BlenderError> {
         // pop entry. we can mutate this now.
         let package = self
             .links
             .remove(target_version)
-            .ok_or(BlenderCategoryError::NotFound)?;
+            .ok_or(BlenderError::ExecutableNotFound(()))?;
 
         // repeated method as described above:
         let link = package.get_package_ready(download_path)?;

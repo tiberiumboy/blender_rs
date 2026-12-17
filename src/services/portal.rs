@@ -1,5 +1,5 @@
 use crate::blender::Blender;
-use crate::services::category::BlenderCategory;
+use crate::services::category::{BlenderCategory, BlenderCategoryError};
 use crate::services::packages::package::Package;
 use crate::{blender::ManagerError, page_cache::PageCache};
 use regex::Regex;
@@ -173,9 +173,27 @@ impl Portal {
     pub fn fetch_blender(&mut self, version: &Version) -> Result<Blender, ManagerError> {
         let download_path = self.download_path.clone();
         if let Some(category) = self.get_blender_state_by_version(version) {
-            return category
-                .get_blender(&download_path, version)
-                .map_err(ManagerError::Category);
+            // return category
+            //     .get_blender(&download_path, version)
+            //     .map_err(ManagerError::Category);
+            return match category.get_blender(&download_path, version) {
+                Ok(blender) => Ok(blender),
+                Err(e) => {
+                    let err = match e {
+                        BlenderCategoryError::InvalidArch(arch) => {
+                            ManagerError::UnsupportedArch(arch)
+                        }
+                        BlenderCategoryError::UnsupportedOS(os) => ManagerError::UnsupportedOS(os),
+                        BlenderCategoryError::NotFound => ManagerError::DownloadNotFound {
+                            arch: "".into(),
+                            os: "".into(),
+                            url: "".into(),
+                        },
+                        BlenderCategoryError::Io(error) => ManagerError::IoError(error),
+                    };
+                    Err(err)
+                }
+            };
         }
 
         Err(ManagerError::FetchError("Unknown, reached EOF!".to_owned()))
@@ -204,7 +222,7 @@ impl Portal {
         let destination = download_path.join(Self::get_parent(version.major, version.minor));
         category
             .get_blender(destination, &version)
-            .map_err(ManagerError::Category)
+            .map_err(ManagerError::BlenderError)
     }
 }
 

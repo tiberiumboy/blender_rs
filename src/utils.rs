@@ -40,6 +40,18 @@ pub fn get_blend_config_from_local() -> IoResult<BlenderConfig> {
     Ok(serde_json::from_slice::<BlenderConfig>(&data)?)
 }
 
+#[cfg(feature = "manager")]
+#[cfg(target_os = "linux")]
+const COMPRESSION_EXTENSION: &'static str = "tar.xz";
+
+#[cfg(feature = "manager")]
+#[cfg(target_os = "windows")]
+const COMPRESSION_EXTENSION: &'static str = "zip";
+
+#[cfg(feature = "manager")]
+#[cfg(target_os = "macos")]
+const COMPRESSION_EXTENSION: &'static str = "dmg";
+
 /// Return extension matching to the current operating system. Windows(zip), Linux(tar.xz), or MacOS(dmg)
 /// This will return extension name without the initial period. Any period is treated as extension of extension (e.g. tar.xz)
 #[inline]
@@ -47,28 +59,23 @@ pub fn get_blend_config_from_local() -> IoResult<BlenderConfig> {
 pub(crate) fn get_extension() -> Result<&'static str, &'static str> {
     #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     return Err(OS);
-    Ok(&EXT.get_or_init(|| {
-        #[cfg(target_os = "windows")]
-        return "zip".to_owned();
-        #[cfg(target_os = "macos")]
-        return "dmg".to_owned();
-        #[cfg(target_os = "linux")]
-        return "tar.xz".to_owned();
-    }))
+    Ok(&EXT.get_or_init(|| return COMPRESSION_EXTENSION.to_owned()))
 }
 
-/// Fetch Valid architecture. "x64" or "arm64"(apple silicon)
+#[cfg(feature = "manager")]
+#[cfg(target_arch = "x86_64")]
+const TARGET_ARCH: &'static str = "x64";
+#[cfg(feature = "manager")]
+#[cfg(target_arch = "aarch64")]
+const TARGET_ARCH: &'static str = "arm64";
+
+/// Fetch Valid architecture. "x64" or "arm64"(apple silicon) are the currently valid arch available
 #[inline]
 #[cfg(feature = "manager")]
 pub(crate) fn get_valid_arch() -> Result<&'static str, &'static str> {
     #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
     return Err(ARCH);
-    Ok(&ARCH.get_or_init(|| {
-        #[cfg(target_arch = "x86_64")]
-        return "x64".to_owned();
-        #[cfg(target_arch = "aarch64")]
-        return "arm64".to_owned();
-    }))
+    Ok(&ARCH.get_or_init(|| return TARGET_ARCH.to_owned()))
 }
 
 #[cfg(test)]

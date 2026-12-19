@@ -1,12 +1,12 @@
 use crate::services::{
-    category::BlenderCategoryError,
+    // category::BlenderCategoryError,
     packages::{downloaded::Downloaded, package::PackageT},
 };
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
-    io::Error as IoError,
+    io::{Error as IoError, ErrorKind},
     path::{Path, PathBuf},
 };
 use url::Url;
@@ -30,12 +30,18 @@ impl DownloadLink {
         }
     }
 
-    pub fn from(url: Url, version: Version) -> Result<DownloadLink, BlenderCategoryError> {
+    pub fn from(url: Url, version: Version) -> Result<DownloadLink, IoError> {
         let name = url
             .path_segments()
-            .ok_or(BlenderCategoryError::NotFound)?
+            .ok_or(IoError::new(
+                ErrorKind::NotFound,
+                "Unable to fetch path segments from url!",
+            ))?
             .last()
-            .ok_or(BlenderCategoryError::NotFound)?
+            .ok_or(IoError::new(
+                ErrorKind::NotFound,
+                "Unable to fetch last path segments from url!",
+            ))?
             .to_owned();
         Ok(Self::new(name, url, version))
     }

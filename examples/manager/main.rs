@@ -108,7 +108,9 @@ fn main() {
             }
             // Download exact version from the internet.
             Command::Download { version } => {
-                handle_download_blender(&mut manager, &version);
+                if let Err(e) = handle_download_blender(&mut manager, &version) {
+                    eprintln!("Unable to download blender! {e:?}");
+                }
             }
             // Here we will try and download blender from the internet.
             Command::Get {
@@ -124,7 +126,9 @@ fn main() {
                     // minor.unwrap_or_else(|| 0),
                     patch.unwrap_or_default(),
                 );
-                handle_download_blender(&mut manager, &version);
+                if let Err(e) = handle_download_blender(&mut manager, &version) {
+                    eprintln!("Unable to download blender! {e:?}");
+                }
             } // Command::Disconnect { target } => {
               //     todo!("We'll come back to this one... This one a bit weird and odd...");
               // },

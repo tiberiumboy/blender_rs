@@ -20,7 +20,6 @@ Story:
 use crate::blender::{Blender, ComputerGraphicsProgram};
 use crate::models::blender_config::BlenderConfig;
 use crate::page_cache::PageCache;
-use crate::services::category;
 use crate::services::packages::package::{Package, PackageT};
 use crate::services::portal::Portal;
 use semver::Version;
@@ -44,7 +43,6 @@ pub enum ManagerError {
     },
     RequestError(String),
     IoError(std::io::Error),
-    Category(category::BlenderCategoryError),
     UrlParseError(String),
     PageCacheError(String),
     BlenderError {

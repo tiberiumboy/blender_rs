@@ -18,6 +18,7 @@ use url::Url;
 // and the second is to load the website content, but also update the page cache to avoid revisitation and suspectible to DDoS/IP ban
 
 #[derive(Debug)]
+#[allow(dead_code)]
 pub enum BlenderCategoryError {
     InvalidArch(String),
     UnsupportedOS(String),
@@ -30,8 +31,7 @@ pub enum BlenderCategoryError {
 #[derive(Debug, Deserialize, Serialize)]
 pub(crate) struct BlenderCategory {
     base_url: Url,
-    major: u64,
-    minor: u64,
+    version: Version,
     links: HashMap<Version, Package>,
 }
 
@@ -44,8 +44,8 @@ impl PartialOrd for BlenderCategory {
 
 impl Ord for BlenderCategory {
     fn cmp(&self, other: &Self) -> Ordering {
-        match self.major.cmp(&other.major) {
-            Ordering::Equal => self.minor.cmp(&other.minor),
+        match self.version.major.cmp(&other.version.major) {
+            Ordering::Equal => self.version.minor.cmp(&other.version.minor),
             ord => ord,
         }
     }
@@ -84,9 +84,11 @@ impl BlenderCategory {
     //       But instead it creates a spaghetti mess. Will handle this with context of some sort in the future.
     pub(crate) fn parse_content(
         content: &str,
+        major: u64,
+        minor: u64,
         base_url: &Url,
         download_path: impl AsRef<Path>,
-    ) -> Result<HashMap<Version, Package>, BlenderCategoryError> {
+    ) -> Result<BlenderCategory, BlenderCategoryError> {
         // The rule has changed. The extension will not include a period symbol. Additional period will be treated as extension of extension, e.g. tar.xz
         let iter = CONTENT_REGEX_EXTRACT.get_or_init(||Regex::new(
                 r#"<a href="(?<url>\w*-(?<major>\d*).(?<minor>\d*).(?<patch>\d*.)-(?<os>\w.*)-(?<arch>\w*)\.(?<ext>.*))">"#,
@@ -129,23 +131,23 @@ impl BlenderCategory {
                 map
             },
         );
-
-        Ok(links)
+        // TODO: Remove clone to avoid memory allocation
+        Ok(BlenderCategory::new(base_url.clone(), major, minor, links))
     }
 
-    pub(crate) fn new(
-        base_url: Url,
-        major: u64,
-        minor: u64,
-        links: HashMap<Version, Package>,
-    ) -> Self {
+    fn new(base_url: Url, major: u64, minor: u64, links: HashMap<Version, Package>) -> Self {
         Self {
             base_url,
-            major,
-            minor,
+            version: Version::new(major, minor, 0),
             links,
         }
     }
+
+    // TODO: Verify to see if other public app still rely on this?
+    // #[allow(dead_code)]
+    // pub fn get_version(&self) -> &Version {
+    //     &self.version
+    // }
 
     // fetch latest version of blender if it's available.
     // TODO: Refactor this class down.
@@ -192,11 +194,13 @@ impl BlenderCategory {
         let package = self
             .links
             .remove(target_version)
-            .ok_or(BlenderError::ExecutableNotFound(()))?;
+            .ok_or(BlenderError::ExecutableInvalid)?;
 
         // repeated method as described above:
-        let link = package.get_package_ready(download_path)?;
-        let blender = link.get_blender().ok_or(BlenderCategoryError::NotFound)?;
+        let link = package
+            .get_package_ready(download_path)
+            .map_err(BlenderError::IoError)?;
+        let blender = link.get_blender().ok_or(BlenderError::ExecutableInvalid)?;
 
         // append back to the record.
         if let Some(old_value) = self.links.insert(target_version.clone(), link) {
@@ -212,14 +216,12 @@ impl BlenderCategory {
             .collect::<Vec<&Package>>()
     }
 
-    // return the version range for this category
-    #[allow(dead_code)] // allowing this dead code in case other developer like to have access to this info
-    pub fn get_version(&self) -> Version {
-        Version::new(self.major, self.minor, 0) // will always be the lowest patch for category only.
-    }
-
+    /// Returns true if the version matches the major and minor.
+    /// Treat 0 for minor to ignore minor comparison
+    /// patches will not be compared
     pub fn version_match(&self, version: &Version) -> bool {
-        self.major.eq(&version.major) && (version.minor == 0 || self.minor.eq(&version.minor))
+        self.version.major.eq(&version.major)
+            && (version.minor == 0 || self.version.minor.eq(&version.minor))
     }
 }
 
@@ -248,7 +250,7 @@ pub(crate) mod tests {
     #[test]
     fn ensure_version_match_succeed() {
         let mock = mock_blender_category(Some(&Version::new(4, 2, 0)));
-        let version = mock.get_version();
+        let version = mock.version.clone();
         let unmatched = Version::new(4, 1, 0);
         let acceptable = Version::new(4, 0, 0);
         assert!(mock.version_match(&version));
@@ -269,13 +271,13 @@ pub(crate) mod tests {
         assert!(category.partial_cmp(&recent).is_some_and(|f| f.is_ge()));
     }
 
-    #[test]
-    fn assure_get_version_succeed() {
-        let category = mock_blender_category(None);
-        let target_version = Version::new(category.major, category.minor, 0);
-        let result = category.get_version();
-        assert_eq!(result, target_version);
-    }
+    // #[test]
+    // fn assure_get_version_succeed() {
+    //     let category = mock_blender_category(None);
+    //     let target_version = Version::new(category.version.major, category.version.minor, 0);
+    //     let result = category.get_version();
+    //     assert_eq!(result, &target_version);
+    // }
 
     #[test]
     fn assure_get_package_succeed() {

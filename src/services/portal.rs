@@ -1,5 +1,5 @@
 use crate::blender::Blender;
-use crate::services::category::{BlenderCategory, BlenderCategoryError};
+use crate::services::category::BlenderCategory;
 use crate::services::packages::package::Package;
 use crate::{blender::ManagerError, page_cache::PageCache};
 use regex::Regex;
@@ -48,8 +48,6 @@ impl Portal {
 
     // function generator for closures in regex patterns.
     fn generate_blender_category(
-        // parent: &Url,
-        // url: &str,
         path: &Url,
         major: u64,
         minor: u64,
@@ -61,9 +59,10 @@ impl Portal {
         let destination_path = download_path.join(Self::get_parent(major, minor));
 
         if let Ok(content) = &cache.fetch_or_update(&path) {
-            if let Ok(links) = BlenderCategory::parse_content(&content, &path, &destination_path) {
-                // TODO: Remove clone to avoid memory allocation
-                return Some(BlenderCategory::new(path.clone(), major, minor, links));
+            if let Ok(category) =
+                BlenderCategory::parse_content(&content, major, minor, &path, &destination_path)
+            {
+                return Some(category);
             }
         }
         None
@@ -172,35 +171,18 @@ impl Portal {
     #[allow(dead_code)]
     pub fn fetch_blender(&mut self, version: &Version) -> Result<Blender, ManagerError> {
         let download_path = self.download_path.clone();
-        if let Some(category) = self.get_blender_state_by_version(version) {
-            // return category
-            //     .get_blender(&download_path, version)
-            //     .map_err(ManagerError::Category);
-            return match category.get_blender(&download_path, version) {
-                Ok(blender) => Ok(blender),
-                Err(e) => {
-                    let err = match e {
-                        BlenderCategoryError::InvalidArch(arch) => {
-                            ManagerError::UnsupportedArch(arch)
-                        }
-                        BlenderCategoryError::UnsupportedOS(os) => ManagerError::UnsupportedOS(os),
-                        BlenderCategoryError::NotFound => ManagerError::DownloadNotFound {
-                            arch: "".into(),
-                            os: "".into(),
-                            url: "".into(),
-                        },
-                        BlenderCategoryError::Io(error) => ManagerError::IoError(error),
-                    };
-                    Err(err)
-                }
-            };
+        match self.get_blender_state_by_version(version) {
+            Some(category) => {
+                return category
+                    .get_blender(download_path, version)
+                    .map_err(|e| ManagerError::BlenderError { source: e })
+            }
+            None => Err(ManagerError::FetchError("Unknown, reached EOF!".to_owned())),
         }
-
-        Err(ManagerError::FetchError("Unknown, reached EOF!".to_owned()))
     }
 
     /// Download Blender of matching version, install on this machine, and returns blender struct.
-    /// This function will update PageCache if not previously visited. Hence mutation requirement.
+    /// This function updates PageCache if not previously visited, hence the mutation requirement.
     // TODO: could this be made async?
     pub(crate) fn download_blender(&mut self, version: &Version) -> Result<Blender, ManagerError> {
         // TODO: As a extra security measure, I would like to verify the hash of the content before extracting the files.
@@ -222,7 +204,7 @@ impl Portal {
         let destination = download_path.join(Self::get_parent(version.major, version.minor));
         category
             .get_blender(destination, &version)
-            .map_err(ManagerError::BlenderError)
+            .map_err(|e| ManagerError::BlenderError { source: e })
     }
 }
 
@@ -283,9 +265,9 @@ pub mod tests {
         assert!(category.is_some());
 
         // TODO: How do I make it return None?
-        let url = Url::parse("http://badurl").expect("Should parse succcessfully?");
-        let category =
-            Portal::generate_blender_category(&url, major, minor, &download_path, &mut cache);
+        // let url = Url::parse("http://badurl").expect("Should parse succcessfully?");
+        // let category =
+        //     Portal::generate_blender_category(&url, major, minor, &download_path, &mut cache);
     }
 
     #[test]

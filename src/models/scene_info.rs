@@ -133,6 +133,9 @@ impl SceneInfo {
                 .parse::<PathBuf>()
                 .map_err(|_| BlenderError::InvalidFile("Unable to parse \"pic\" info!".into()))?;
 
+            let pic = render.get_string("pic");
+            let output = Path::new(&pic);
+            scene_info.output = output.to_owned();
             scene_info.scenes.push(scene);
         }
 

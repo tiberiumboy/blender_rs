@@ -55,19 +55,22 @@ WARN:
         of just letting BlendFarm do all the work.
     */
 
-use crate::blender_process::BlenderProcess;
 #[cfg(feature = "manager")]
 pub use crate::manager::{Manager, ManagerError};
 pub use crate::models::{args::Args, blender_config::BlenderConfig};
+pub use crate::state::{idle::Idle, process::Process};
 pub use crate::utils::get_blend_config_from_local;
 use crate::utils::get_config_folder_path;
+use parking_lot::Mutex;
 use regex::Regex;
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::hash::{DefaultHasher, Hasher};
+use std::io::Error as IoError;
+use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdout, Command, Output, Stdio};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::{fmt::Display, fs, io::BufReader, num::ParseIntError};
 
 pub type Frame = i32;
@@ -87,7 +90,6 @@ pub enum BlenderError {
     PythonError(String),
     ServiceOffline,
     ParseInt(ParseIntError),
-    // Scary, find out if there's a better way to handle this?
     IoError(std::io::Error),
 }
 
@@ -110,63 +112,54 @@ impl Display for BlenderError {
     }
 }
 
-// TODO: I want to avoid making this trait public as this is only used for Blender.
-// Making this as a public trait expose opportunity for developers to implement their custom computer graphic programs instead of Blender as intended.
-// The only reason for this trait was to use for unit testing, providing code coverage for this library usage.
-// Otherwise, a Mock struct would have to be created to mimic the original object solely for unit testing.
-pub trait ComputerGraphicsProgram {
-    fn get_relative_path(&self) -> &Path;
-    // TODO: extract args as trait
-    // TODO: convert BlenderProcess into trait
-    fn render(&self, args: Args) -> Result<BlenderProcess, BlenderError>;
-    // TODO: Return trait type instead
-    // fn from_executable<CG: ComputerGraphicsProgram>(executable: impl AsRef<Path>) -> Result<CG, IoError>
-    fn from_executable(executable: impl AsRef<Path>) -> Result<Blender, BlenderError>;
-    fn get_executable(&self) -> &Path;
-    fn get_version(&self) -> &Version;
-}
-
-// [Note] In the sense of PartialOrd, Ord - Blender's executable would not matter if the version is identical.
-/// Blender structure is to hold path to executable and version of blender installed.
-/// This is the wrapper to interface with the actual blender program.
+// TODO: Make Blender deserialize/serialize this data instead.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct Blender {
+pub struct BlenderData {
     /// Path to blender executable on the system.
     executable: PathBuf,
     /// Version of blender installed on the system.
     version: Version,
 }
 
-// Overload to omit path ordering. Order by Version instead.
-impl PartialOrd for Blender {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        self.version.partial_cmp(&other.version)
-    }
-}
-
-// Overload to omit path ordering. Order by Version instead.
-impl Ord for Blender {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.version.cmp(&other.version)
-    }
-}
-
-/* Private method impl */
-impl Blender {
-    /// Create a new blender struct with provided path and version. This does not checked and enforced!
-    ///
-    /// # Examples
-    /// ```
-    /// use blender::Blender;
-    /// let blender = Blender::new(PathBuf::from("path/to/blender"), Version::new(4,1,0));
-    /// ```
-    fn new(executable: impl AsRef<Path>, version: Version) -> Self {
-        Self {
-            executable: executable.as_ref().to_path_buf(),
+impl BlenderData {
+    fn new(executable: PathBuf, version: Version) -> BlenderData {
+        BlenderData {
+            executable,
             version,
         }
     }
 
+    pub fn from(path: impl AsRef<Path>) -> Result<BlenderData, BlenderError> {
+        let blender = Blender::from_executable(&path)?;
+        Ok(BlenderData::new(
+            path.as_ref().to_path_buf(),
+            blender.get_version().to_owned(),
+        ))
+    }
+
+    pub fn get_executable(&self) -> &PathBuf {
+        &self.executable
+    }
+
+    pub fn get_version(&self) -> &Version {
+        &self.version
+    }
+}
+
+// [Note] In the sense of PartialOrd, Ord - Blender's executable would not matter if the version is identical.
+/// Blender structure is to hold path to executable and version of blender installed.
+/// At the top level, we will also provide phase of which Blender is currently in.
+/// If it's Idle, it's ready to be used to render a scene. If it's in process, it means that Blender is actively rendering the scene.
+/// This is the wrapper to interface with the actual blender program.
+#[derive(Debug, Clone)]
+pub struct Blender<State = Idle> {
+    data: BlenderData,
+    process: Option<Arc<Mutex<Process>>>,
+    /// Controls the nature of the application running.
+    state: PhantomData<State>,
+}
+
+impl Blender {
     #[inline]
     fn handle_parse(value: &str) -> Result<u64, BlenderError> {
         value.parse().map_err(BlenderError::ParseInt)
@@ -209,81 +202,38 @@ impl Blender {
         Some(Version::new(major, minor, patch_number))
     }
 
-    /// Parse standard output into version from running program's version arguments.
-    ///
-    /// # Errors
-    /// * ExecutableInvalid - Invalid executable, unable to find version number, or data read from executable is malformed.
-    /// * ParseInt - Unable to parse blender version explicitly.
-    fn parse_version_from_stdout(output: Output) -> Result<Version, BlenderError> {
-        static VERSION_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-            Regex::new(r"Blender (?<major>[0-9]).(?<minor>[0-9]).(?<patch>[0-9])").unwrap()
-        });
-
-        let stdout =
-            String::from_utf8(output.stdout).map_err(|_| BlenderError::ExecutableInvalid)?;
-        // .expect("Should be able to read string content from running this program!");
-
-        let (major, minor, patch) = match VERSION_REGEX.captures(&stdout) {
-            Some(cap) => {
-                let (_, [major, minor, patch]) = cap.extract();
-                (
-                    Self::handle_parse(major)?,
-                    Self::handle_parse(minor)?,
-                    Self::handle_parse(patch)?,
-                )
-            }
-            None => {
-                eprintln!("Found no regex matches! {stdout:?}");
-                return Err(BlenderError::ExecutableInvalid);
-            }
-        };
-
-        Ok(Version::new(major, minor, patch))
+    /// Return the executable path to blender (Entry point for CLI)
+    pub fn get_executable(&self) -> &Path {
+        &self.data.executable
     }
 
-    /// Obtain the version by invoking version command to blender directly.
-    /// This function will invoke the -(-v)ersion command to retrieve blender version information.
-    /// This validate two things,
-    /// 1: Blender's internal version is reliable
-    /// 2: Executable is functional and operational
-    /// Otherwise, return an error that we were unable to verify this custom blender integrity.
-    ///
-    /// # Errors
-    /// * ExecutableNotFound - Executable in path could not be found - Verify the path provided exist and not compressed
-    /// * ExecutableInvalid - Invalid executable, unable to find version number, or data read from executable is malformed
-    /// * InvalidData - Executable is invalid.
-    /// * IoErrors - Error generated by IO library. Mostly permission issue
-    /// * ParseInt - Unable to parse blender version properly
-    ///  This error also serves where the executable is unable to provide the blender version.
-    fn check_version(executable_path: impl AsRef<Path>) -> Result<Blender, BlenderError> {
-        // check and verify that the executable exist.
-        // first line for validating blender executable.
-        let exec_path = executable_path.as_ref();
-
-        // path must exist!
-        if !exec_path.exists() {
-            return Err(BlenderError::ExecutableNotFound(exec_path.into()));
-        }
-
-        // macOS is special. To invoke the blender application, I need to navigate inside Blender.app, which is an app bundle that contains stuff to run blender.
-        // Command::Process needs to access the content inside app bundle to perform the operation correctly.
-        // To do this - I need to append additional path args to correctly invoke the right application for this to work.
-        #[cfg(target_os = "macos")]
-        let exec_path = if !&exec_path.ends_with(MACOS_PATH) {
-            &exec_path.join(MACOS_PATH)
-        } else {
-            exec_path
-        };
-
-        let output = Command::new(exec_path)
-            .arg("-v")
-            .output()
-            .map_err(BlenderError::IoError)?;
-
-        let version = Self::parse_version_from_stdout(output)?;
-        Ok(Blender::new(exec_path, version))
+    /// Return validated Blender Version
+    pub fn get_version(&self) -> &Version {
+        &self.data.version
     }
 
+    /// Create a new blender struct from executable path. This function will fetch the version of blender by invoking -v command.
+    /// Otherwise, if Blender is not install, or a version is not found, an error will throw
+    ///
+    /// # Error
+    ///
+    /// * InvalidData - executable path do not exist, or is invalid. Please verify that the executable path is correct and leads to the actual executable.
+    /// *
+    /// # Examples
+    /// ```
+    /// use blender::Blender;
+    /// let blender = ComputerGraphicsProgram<Blender>::from_executable(Pathbuf::from("../examples/")).unwrap();
+    /// ```
+    pub fn from_executable(executable: impl AsRef<Path>) -> Result<Blender<Idle>, BlenderError> {
+        Blender::<Idle>::check_version(executable)
+    }
+
+    pub(crate) fn get_data(&self) -> &BlenderData {
+        &self.data
+    }
+}
+
+impl Blender<Idle> {
     /// Used to verify the integrity of the python file we rely on invoking the blender jobs.
     fn calculate_checksum(input: &[u8]) -> u64 {
         let mut hash = DefaultHasher::new();
@@ -326,7 +276,7 @@ impl Blender {
     /// Invoke blender with the provided arguments.
     fn invoke(&self, args: Args) -> Result<BufReader<ChildStdout>, BlenderError> {
         let col = &args.generate_arg_command(Self::get_script_path()?)?;
-        let stdout = Command::new(&self.executable)
+        let stdout = Command::new(&self.get_executable())
             .args(col)
             .stdout(Stdio::piped())
             .spawn()
@@ -338,54 +288,15 @@ impl Blender {
 
         Ok(BufReader::new(stdout))
     }
-}
 
-impl ComputerGraphicsProgram for Blender {
-    // the difference between this function and getting executable are
-    // a) MacOs is special. Executable reference a path inside app bundle.
-    // b) This returns valid dir location to open to for user to look at from file POV
-    // TODO: Remove all of this unwrap nightmare.
-    fn get_relative_path(&self) -> &Path {
-        if cfg!(target_os = "macos") {
-            &self
-                .executable
-                .parent()
-                .unwrap()
-                .parent()
-                .unwrap()
-                .parent()
-                .unwrap()
-                .parent()
-                .unwrap()
-        } else {
-            &self.executable.parent().unwrap()
-        }
-    }
+    fn serialize(data: BlenderData) -> Result<Blender<Idle>, IoError> {
+        // first - check and see if the data is valid.
 
-    /// Return the executable path to blender (Entry point for CLI)
-    fn get_executable(&self) -> &Path {
-        &self.executable
-    }
-
-    /// Return validated Blender Version
-    fn get_version(&self) -> &Version {
-        &self.version
-    }
-
-    /// Create a new blender struct from executable path. This function will fetch the version of blender by invoking -v command.
-    /// Otherwise, if Blender is not install, or a version is not found, an error will throw
-    ///
-    /// # Error
-    ///
-    /// * InvalidData - executable path do not exist, or is invalid. Please verify that the executable path is correct and leads to the actual executable.
-    /// *
-    /// # Examples
-    /// ```
-    /// use blender::Blender;
-    /// let blender = ComputerGraphicsProgram<Blender>::from_executable(Pathbuf::from("../examples/")).unwrap();
-    /// ```
-    fn from_executable(executable: impl AsRef<Path>) -> Result<Blender, BlenderError> {
-        Self::check_version(executable)
+        Ok(Blender {
+            data,
+            process: None,
+            state: PhantomData::<Idle>,
+        })
     }
 
     /// Render one frame - can we make the assumption that ProjectFile may have configuration predefined Or is that just a system global setting to apply on?
@@ -399,11 +310,166 @@ impl ComputerGraphicsProgram for Blender {
     /// ```
     // so instead of just returning the string of render result or blender error, we'll simply use the single producer to produce result from this class.
     // issue here is that we need to lock thread. If we are rendering, we need to be able to call abort.
-    fn render(&self, args: Args) -> Result<BlenderProcess, BlenderError> {
+    pub fn render(self, args: Args) -> Result<Blender<Process>, BlenderError> {
         let start_frame = args.start;
         // I received a No such file or directory error here?
         let child_proc = self.invoke(args)?;
-        Ok(BlenderProcess::new(child_proc, start_frame))
+        let process = Process::new(child_proc, start_frame);
+        let container = Arc::new(Mutex::new(process));
+        let process = Some(container);
+
+        Ok(Blender::<Process> {
+            data: self.data,
+            process,
+            state: PhantomData::<Process>,
+        })
+    }
+}
+
+impl Blender<Process> {
+    pub fn cancel(self) -> Result<Blender<Idle>, BlenderError> {
+        // TODO: send signal to stop blender and return to idle state.
+        Ok(Blender::<Idle> {
+            data: self.data,
+            process: None,
+            state: PhantomData::<Idle>,
+        })
+    }
+}
+
+/* Private method impl */
+impl<State> Blender<State> {
+    /// Parse standard output into version from running program's version arguments.
+    ///
+    /// # Errors
+    /// * ExecutableInvalid - Invalid executable, unable to find version number, or data read from executable is malformed.
+    /// * ParseInt - Unable to parse blender version explicitly.
+    fn parse_version_from_stdout(output: Output) -> Result<Version, BlenderError> {
+        static VERSION_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"Blender (?<major>[0-9]).(?<minor>[0-9]).(?<patch>[0-9])").unwrap()
+        });
+
+        let stdout =
+            String::from_utf8(output.stdout).map_err(|_| BlenderError::ExecutableInvalid)?;
+        // .expect("Should be able to read string content from running this program!");
+
+        let (major, minor, patch) = match VERSION_REGEX.captures(&stdout) {
+            Some(cap) => {
+                let (_, [major, minor, patch]) = cap.extract();
+                (
+                    Blender::handle_parse(major)?,
+                    Blender::handle_parse(minor)?,
+                    Blender::handle_parse(patch)?,
+                )
+            }
+            None => {
+                eprintln!("Found no regex matches! {stdout:?}");
+                return Err(BlenderError::ExecutableInvalid);
+            }
+        };
+
+        Ok(Version::new(major, minor, patch))
+    }
+
+    /// Obtain the version by invoking version command to blender directly.
+    /// This function will invoke the -(-v)ersion command to retrieve blender version information.
+    /// This validate two things,
+    /// 1: Blender's internal version is reliable
+    /// 2: Executable is functional and operational
+    /// Otherwise, return an error that we were unable to verify this custom blender integrity.
+    ///
+    /// # Errors
+    /// * ExecutableNotFound - Executable in path could not be found - Verify the path provided exist and not compressed
+    /// * ExecutableInvalid - Invalid executable, unable to find version number, or data read from executable is malformed
+    /// * InvalidData - Executable is invalid.
+    /// * IoErrors - Error generated by IO library. Mostly permission issue
+    /// * ParseInt - Unable to parse blender version properly (Which should be infallible?)
+    ///  This error also serves where the executable is unable to provide the blender version.
+    fn check_version(executable_path: impl AsRef<Path>) -> Result<Blender<Idle>, BlenderError> {
+        // check and verify that the executable exist.
+        // first line for validating blender executable.
+        let exec_path = executable_path.as_ref();
+
+        // path must exist!
+        if !exec_path.exists() {
+            return Err(BlenderError::ExecutableNotFound(exec_path.into()));
+        }
+
+        // macOS is special. To invoke the blender application, I need to navigate inside Blender.app, which is an app bundle that contains stuff to run blender.
+        // Command::Process needs to access the content inside app bundle to perform the operation correctly.
+        // To do this - I need to append additional path args to correctly invoke the right application for this to work.
+        #[cfg(target_os = "macos")]
+        let exec_path = if !&exec_path.ends_with(MACOS_PATH) {
+            &exec_path.join(MACOS_PATH)
+        } else {
+            exec_path
+        };
+
+        let output = Command::new(exec_path)
+            .arg("-v")
+            .output()
+            .map_err(BlenderError::IoError)?;
+
+        let version = Self::parse_version_from_stdout(output)?;
+        let data = BlenderData::new(exec_path.to_path_buf(), version);
+        Ok(Blender::<Idle> {
+            data,
+            process: None,
+            state: PhantomData::<Idle>,
+        })
+    }
+
+    // the difference between this function and getting executable are
+    // a) MacOs is special. Executable reference a path inside app bundle.
+    // b) This returns valid dir location to open to for user to look at from file POV
+    // TODO: Remove all of this unwrap nightmare.
+    pub fn get_relative_path(&self) -> &Path {
+        if cfg!(target_os = "macos") {
+            &self
+                .data
+                .executable
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+        } else {
+            &self.data.executable.parent().unwrap()
+        }
+    }
+}
+
+impl<State> PartialEq for Blender<State> {
+    fn eq(&self, other: &Self) -> bool {
+        self.data == other.data && self.state == other.state
+    }
+}
+
+impl<State> Eq for Blender<State> {}
+
+// Overload to omit path ordering. Order by Version instead.
+impl<State> PartialOrd for Blender<State> {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        self.data.version.partial_cmp(&other.data.version)
+    }
+}
+
+// Overload to omit path ordering. Order by Version instead.
+impl<State> Ord for Blender<State> {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.data.version.cmp(&other.data.version)
+    }
+}
+
+impl<State> Serialize for Blender<State> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        self.data.serialize(serializer)
     }
 }
 
@@ -415,12 +481,21 @@ pub(crate) mod tests {
     #[cfg(target_os = "macos")]
     use crate::blender::MACOS_PATH;
 
+    pub(crate) fn mock_blender_data(path: Option<PathBuf>, version: Version) -> BlenderData {
+        BlenderData::new(path.unwrap_or(PathBuf::new()), version)
+    }
+
     // must be accessible within crate for unit test purposes.
-    pub(crate) fn mock_blender(path: Option<PathBuf>, version: Version) -> Blender {
+    pub(crate) fn mock_blender(path: Option<PathBuf>, version: Version) -> Blender<Idle> {
         let executable = path.unwrap_or(PathBuf::new());
-        Blender {
+        let data = BlenderData {
             executable,
             version,
+        };
+        Blender {
+            data,
+            process: None,
+            state: PhantomData::<Idle>,
         }
     }
 
@@ -520,7 +595,7 @@ pub(crate) mod tests {
 
     #[test]
     fn assure_invalid_executable_path_returns_executable_not_found() {
-        let result = Blender::check_version(PathBuf::new());
+        let result = Blender::<Idle>::check_version(PathBuf::new());
         assert!(result.is_err()); // Should be BlenderError::ExecutableNotFound
     }
 
@@ -535,7 +610,7 @@ pub(crate) mod tests {
         File::create(fake_blender_file.clone())
             .expect("Must be able to create temp blender executable for unit test purpose");
 
-        let result = Blender::check_version(fake_blender_file.clone());
+        let result = Blender::<Idle>::check_version(fake_blender_file.clone());
         assert!(result.is_err()); // Should be BlenderError::IoError
 
         // cleanup
@@ -567,12 +642,15 @@ pub(crate) mod tests {
 
     #[test]
     fn assure_order_works() {
-        let newer = Blender::new(PathBuf::new(), Version::new(4, 3, 4));
-        let older = Blender::new(PathBuf::new(), Version::new(4, 2, 4));
-        let mut list = vec![newer.clone(), older.clone()];
+        let newer = Version::new(4, 3, 4);
+        let older = Version::new(4, 2, 4);
+        let mut list = vec![
+            mock_blender(None, newer.clone()),
+            mock_blender(None, older.clone()),
+        ];
         list.sort();
-        assert_eq!(list[0], older);
-        assert_eq!(list[1], newer);
+        assert_eq!(list[0].get_version(), &older);
+        assert_eq!(list[1].get_version(), &newer);
 
         assert_eq!(newer.cmp(&older), Ordering::Greater);
     }
@@ -670,7 +748,7 @@ pub(crate) mod tests {
     fn assure_get_relative_path_succeed() {
         let executable = generate_executable_path();
         let version = Version::new(4, 0, 0);
-        let blender = Blender::new(executable.clone(), version);
+        let blender = mock_blender(Some(executable.clone()), version);
 
         let path = blender.get_relative_path();
         let mut expected = executable.parent().expect("Should return ./blender4.0/");

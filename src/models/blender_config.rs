@@ -1,4 +1,4 @@
-use crate::blender::{Blender, ComputerGraphicsProgram};
+use crate::blender::{Blender, BlenderData, ComputerGraphicsProgram, Idle};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -11,7 +11,7 @@ use std::{
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BlenderConfig {
     /// List of installed blenders
-    blenders: HashMap<Version, Blender>,
+    blenders: HashMap<Version, BlenderData>,
 
     /// Installation path. By default set to `$HOME/Downloads/Blender`
     install_path: PathBuf,
@@ -23,25 +23,28 @@ impl BlenderConfig {
     }
 
     // Fetch best matching version of blender if provided, or latest version available if none was provided.
-    pub fn get_latest_blender_available(&self, version: &Version) -> Option<&Blender> {
+    pub fn get_latest_blender_available(&self, version: &Version) -> Option<Blender> {
         self.get_blender(version)
             .or_else(|| self.get_blender_partial(version.major, version.minor))
     }
 
     /// Return matching exact blender version
-    pub fn get_blender(&self, version: &Version) -> Option<&Blender> {
-        self.blenders.values().find(|x| x.get_version().eq(version))
+    pub fn get_blender(&self, version: &Version) -> Option<Blender> {
+        self.blenders
+            .values()
+            .find(|x| x.get_version().eq(version))
+            .and_then(|data| Blender::from_executable(data.get_executable()).ok())
     }
 
     // return a immutable reference list of installed blender.
     // useful to display on website of some sort.
-    pub fn get_blenders(&self) -> Vec<&Blender> {
-        self.blenders
-            .iter()
-            .fold(Vec::new(), |mut map, (_, blender)| {
+    pub fn get_blenders(&self) -> Vec<Blender> {
+        self.blenders.iter().fold(Vec::new(), |mut map, (_, data)| {
+            if let Ok(blender) = Blender::from_executable(data.get_executable()) {
                 map.push(blender);
-                map
-            })
+            }
+            map
+        })
     }
 
     pub fn set_install_path(&mut self, new_path: impl AsRef<Path>) {
@@ -50,10 +53,10 @@ impl BlenderConfig {
 
     /// Return a reference to matching partial version, but uses latest patch
     /// Major must match, Minor will match if greater than 0. Patch will always be the latest version possible.
-    pub(crate) fn get_blender_partial(&self, major: u64, minor: u64) -> Option<&Blender> {
+    pub(crate) fn get_blender_partial(&self, major: u64, minor: u64) -> Option<Blender<Idle>> {
         self.blenders
             .values()
-            .fold(None, |latest: Option<&Blender>, item| {
+            .fold(None, |latest: Option<Blender<Idle>>, item| {
                 let current_version = item.get_version();
 
                 if current_version.major.ne(&major) {
@@ -67,11 +70,11 @@ impl BlenderConfig {
 
                 if let Some(recent) = latest {
                     if recent.get_version().ge(current_version) {
-                        return latest;
+                        return Some(recent);
                     }
                 }
 
-                Some(item)
+                Blender::from_executable(item.get_executable()).ok()
             })
     }
 
@@ -81,16 +84,16 @@ impl BlenderConfig {
     }
 
     /// remove target blender
-    pub fn remove_blender(&mut self, blender: &Blender) -> Option<Blender> {
+    pub fn remove_blender(&mut self, blender: &Blender) -> Option<BlenderData> {
         self.blenders.remove(blender.get_version())
     }
 
     /// Append blender entry to database
     /// This will create a new record if the key does not exist, or update record, returning old value.
-    pub fn insert_blender(&mut self, blender: &Blender) -> Option<Blender> {
+    pub fn insert_blender(&mut self, blender: &Blender) -> Option<BlenderData> {
         // If Some returns, it means we override record. None means no previous record exist and a new entry is added.
         self.blenders
-            .insert(blender.get_version().to_owned(), blender.clone())
+            .insert(blender.get_version().to_owned(), blender.get_data().clone())
     }
 }
 
@@ -124,13 +127,13 @@ impl Into<PathBuf> for BlenderConfig {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::blender::tests::mock_blender;
+    use crate::blender::tests::{mock_blender, mock_blender_data};
 
     pub fn mock_blender_config(blender: Option<Version>) -> BlenderConfig {
         let mut blenders = HashMap::new();
 
         if let Some(version) = blender {
-            let blender = mock_blender(None, version.clone());
+            let blender = mock_blender_data(None, version.clone());
             blenders.insert(version, blender);
         }
 
@@ -223,8 +226,8 @@ pub mod tests {
         let old_version = Version::new(3, 4, 0);
 
         let mut config = mock_blender_config(Some(version.clone()));
-        let fake_blender = mock_blender(None, old_version.clone());
-        let recent_blender = mock_blender(None, recent.clone());
+        let fake_blender = mock_blender_data(None, old_version.clone());
+        let recent_blender = mock_blender_data(None, recent.clone());
         config.blenders.insert(old_version.clone(), fake_blender);
         config.blenders.insert(recent.clone(), recent_blender);
 

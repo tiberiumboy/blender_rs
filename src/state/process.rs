@@ -3,6 +3,9 @@ use std::{
     path::PathBuf,
     process::ChildStdout,
 };
+// TODO: use this to help lock process in background thread, then we can rely on invocation to stop the process.
+#[allow(unused_imports)]
+use parking_lot::ArcMutexGuard;
 
 use crate::{
     blender::Frame,
@@ -10,15 +13,24 @@ use crate::{
 };
 
 #[derive(Debug)]
-pub struct BlenderProcess {
+pub struct Process {
     inner: BufReader<ChildStdout>,
+    // TODO: Change this to start/end frame instead.
+    // or at least get a copy of the job information it was assigned.
     current_frame: Frame,
 }
 
-// TODO: Consider implementing SSE (Stream Server Event?)
-impl BlenderProcess {
-    pub(crate) fn new(inner: BufReader<ChildStdout>, start_frame: Frame) -> BlenderProcess {
-        BlenderProcess {
+impl PartialEq for Process {
+    fn eq(&self, other: &Self) -> bool {
+        self.current_frame == other.current_frame
+    }
+}
+
+impl Eq for Process {}
+
+impl Process {
+    pub(crate) fn new(inner: BufReader<ChildStdout>, start_frame: Frame) -> Self {
+        Self {
             inner,
             current_frame: start_frame,
         }
@@ -125,11 +137,11 @@ mod tests {
     };
 
     use crate::{
-        blender_process::BlenderProcess,
+        blender::Process,
         models::event::{BlenderEvent, RenderEvent},
     };
 
-    fn mock_blender_process(echo: Option<String>) -> BlenderProcess {
+    fn mock_blender_process(echo: Option<String>) -> Process {
         let echo = echo.unwrap_or("echo Blender 5.2.0".to_owned());
         let mut cmd = Command::new("sh")
             .arg("-c")
@@ -140,7 +152,7 @@ mod tests {
         let stdout = cmd.stdout.take().expect("Must have valid handler");
         let inner = BufReader::new(stdout);
         let start_frame = 1;
-        BlenderProcess::new(inner, start_frame)
+        Process::new(inner, start_frame)
     }
 
     #[test]

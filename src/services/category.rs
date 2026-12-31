@@ -38,7 +38,7 @@ pub(crate) struct BlenderCategory {
 // Partial order based on major and minor version of blender category
 impl PartialOrd for BlenderCategory {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(&other))
+        Some(self.cmp(other))
     }
 }
 
@@ -94,7 +94,7 @@ impl BlenderCategory {
                 r#"<a href="(?<url>\w*-(?<major>\d*).(?<minor>\d*).(?<patch>\d*.)-(?<os>\w.*)-(?<arch>\w*)\.(?<ext>.*))">"#,
             ).unwrap());
 
-        let links = iter.captures_iter(&content).map(|c| c.extract()).fold(
+        let links = iter.captures_iter(content).map(|c| c.extract()).fold(
             HashMap::new(),
             |mut map, (_, [url, major, minor, patch, os, arch, ext])| {
                 // Check and see if the extension is valid
@@ -108,7 +108,7 @@ impl BlenderCategory {
                 };
 
                 // this should succeed no matter what...
-                let url = match base_url.join(&url) {
+                let url = match base_url.join(url) {
                     Ok(url) => url,
                     Err(e) => {
                         eprintln!("{e:?}");
@@ -210,10 +210,7 @@ impl BlenderCategory {
     }
 
     pub fn get_packages(&self) -> Vec<&Package> {
-        self.links
-            .iter()
-            .map(|(_, package)| package)
-            .collect::<Vec<&Package>>()
+        self.links.values().collect::<Vec<&Package>>()
     }
 
     /// Returns true if the version matches the major and minor.

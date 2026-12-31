@@ -170,12 +170,21 @@ impl Manager {
         match self.config.get_blender(version) {
             Some(blender) => Ok(blender.clone()),
             None => {
-                let blender = self.portal.download_blender(version)?;
-                // Expects no history previously stored due to match conditions above. If it breaks, something is seriously wrong.
-                if let Some(old_value) = self.add_blender(&blender)? {
-                    panic!("Record contain existing record, but filter above assure we didn't have it? {old_value:?}\n{:?}", &blender);
+                match self
+                    .config
+                    .get_blender_partial(version.major, version.minor)
+                {
+                    Some(blender) => Ok(blender),
+                    None => {
+                        // If we can't find the exact version, then we can try get the latest version available (provided Patch must be less than installed blender version patch), otherwise, download from the internet.
+                        let blender = self.portal.download_blender(version)?;
+                        // Expects no history previously stored due to match conditions above. If it breaks, something is seriously wrong.
+                        if let Some(old_value) = self.add_blender(&blender)? {
+                            panic!("Record contain existing record, but filter above assure we didn't have it? {old_value:?}\n{:?}", &blender);
+                        }
+                        Ok(blender)
+                    }
                 }
-                Ok(blender)
             }
         }
     }

@@ -59,7 +59,7 @@ const COMPRESSION_EXTENSION: &'static str = "dmg";
 pub(crate) fn get_extension() -> Result<&'static str, &'static str> {
     #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     return Err(OS);
-    Ok(&EXT.get_or_init(|| return COMPRESSION_EXTENSION.to_owned()))
+    Ok(EXT.get_or_init(|| COMPRESSION_EXTENSION.to_owned()))
 }
 
 #[cfg(feature = "manager")]
@@ -75,7 +75,7 @@ const TARGET_ARCH: &'static str = "arm64";
 pub(crate) fn get_valid_arch() -> Result<&'static str, &'static str> {
     #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
     return Err(ARCH);
-    Ok(&ARCH.get_or_init(|| return TARGET_ARCH.to_owned()))
+    Ok(ARCH.get_or_init(|| TARGET_ARCH.to_owned()))
 }
 
 #[cfg(test)]

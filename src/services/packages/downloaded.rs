@@ -159,6 +159,7 @@ impl Downloaded {
         Ok(output.join("Blender.exe"))
     }
 
+    // TODO: Getting error that err variant is too large. 176 bytes
     pub fn check_unpacked(self) -> Result<Bundle, Downloaded> {
         // here we would navigate to the extracted directory based on the rules generated in this struct, if the path to executable exist, then return Bundle, otherwise return itself.
         // assuming the logic goes - in the same path destination as compressed content, there should be a folder containing the extracted content.

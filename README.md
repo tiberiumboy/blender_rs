@@ -11,7 +11,7 @@ Run
 ```bash
 cargo run --example manager exact-download <version>
 # e.g.
-cargo run --example manager exact-download 4.1.0
+cargo run --example manager exact-download 4.2.0
 ```
 
 For more info, please read [here](./examples/manager/README.md).

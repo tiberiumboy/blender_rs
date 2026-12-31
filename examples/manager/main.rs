@@ -120,12 +120,7 @@ fn main() {
             } => {
                 // the secret trick is to use patch 0 to use the latest version available.
                 // TODO: How do I fetch the latest minor version?
-                let version = Version::new(
-                    major,
-                    minor,
-                    // minor.unwrap_or_else(|| 0),
-                    patch.unwrap_or_default(),
-                );
+                let version = Version::new(major, minor, patch.unwrap_or_default());
                 if let Err(e) = handle_download_blender(&mut manager, &version) {
                     eprintln!("Unable to download blender! {e:?}");
                 }

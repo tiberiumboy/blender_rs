@@ -50,8 +50,6 @@ impl Default for SceneInfo {
 }
 
 impl SceneInfo {
-    // Creating a private protected new function here
-    #[allow(dead_code)]
     fn new(
         scenes: Vec<SceneName>,
         cameras: Vec<Camera>,
@@ -77,11 +75,11 @@ impl SceneInfo {
     }
 
     pub fn selected_camera(&self) -> String {
-        self.cameras.get(0).unwrap_or(&"".to_owned()).to_owned()
+        self.cameras.first().unwrap_or(&"".to_owned()).to_owned()
     }
 
     pub fn selected_scene(&self) -> String {
-        self.scenes.get(0).unwrap_or(&"".to_owned()).to_owned()
+        self.scenes.first().unwrap_or(&"".to_owned()).to_owned()
     }
 
     pub fn process(blend: &Blend) -> Result<Self, BlenderError> {

@@ -123,7 +123,7 @@ impl Process {
             },
             Err(e) => {
                 eprintln!("Unable to process line! {e}");
-                return None;
+                None
             }
         }
     }

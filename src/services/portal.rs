@@ -58,9 +58,9 @@ impl Portal {
         // E.g. ~/Downloads/Blender/Blender4.2/
         let destination_path = download_path.join(Self::get_parent(major, minor));
 
-        if let Ok(content) = &cache.fetch_or_update(&path) {
+        if let Ok(content) = &cache.fetch_or_update(path) {
             if let Ok(category) =
-                BlenderCategory::parse_content(&content, major, minor, &path, &destination_path)
+                BlenderCategory::parse_content(content, major, minor, path, &destination_path)
             {
                 return Some(category);
             }
@@ -123,7 +123,7 @@ impl Portal {
     fn get_blender_state_by_version(&mut self, version: &Version) -> Option<&mut BlenderCategory> {
         // need to pop the element from the collection.
         self.list.iter_mut().fold(None, |result, item| {
-            if !item.version_match(&version) {
+            if !item.version_match(version) {
                 return result;
             }
 
@@ -172,11 +172,9 @@ impl Portal {
     pub fn fetch_blender(&mut self, version: &Version) -> Result<Blender, ManagerError> {
         let download_path = self.download_path.clone();
         match self.get_blender_state_by_version(version) {
-            Some(category) => {
-                return category
-                    .get_blender(download_path, version)
-                    .map_err(|e| ManagerError::BlenderError { source: e })
-            }
+            Some(category) => category
+                .get_blender(download_path, version)
+                .map_err(|e| ManagerError::BlenderError { source: e }),
             None => Err(ManagerError::FetchError("Unknown, reached EOF!".to_owned())),
         }
     }
@@ -203,7 +201,7 @@ impl Portal {
         // e.g. ~/Downloads/Blender/Blender4.3/
         let destination = download_path.join(Self::get_parent(version.major, version.minor));
         category
-            .get_blender(destination, &version)
+            .get_blender(destination, version)
             .map_err(|e| ManagerError::BlenderError { source: e })
     }
 }

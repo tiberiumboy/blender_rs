@@ -37,7 +37,7 @@ impl DownloadLink {
                 ErrorKind::NotFound,
                 "Unable to fetch path segments from url!",
             ))?
-            .last()
+            .next_back()
             .ok_or(IoError::new(
                 ErrorKind::NotFound,
                 "Unable to fetch last path segments from url!",
@@ -59,7 +59,7 @@ impl DownloadLink {
         &self.download_url
     }
 
-    // Destination expects absolute path
+    // Destination expects absolute path    // TODO: clippy is warning that the Err variant is very large (152 bytes)
     pub fn content_exist(self, destination: impl AsRef<Path>) -> Result<Downloaded, DownloadLink> {
         let path = self.download_path(destination);
         if path.exists() {

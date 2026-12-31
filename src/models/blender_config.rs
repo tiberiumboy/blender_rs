@@ -156,7 +156,7 @@ pub mod tests {
     #[test]
     fn assure_get_download_destination_succeed() {
         let config = mock_blender_config(None);
-        let get_destination = config.get_download_destination("category_folder_name".into());
+        let get_destination = config.get_download_destination("category_folder_name");
         assert_eq!(
             config.install_path.join("category_folder_name"),
             get_destination
@@ -208,7 +208,7 @@ pub mod tests {
 
         config.remove_blender(&blender);
 
-        assert!(config.blenders.iter().count() == 0);
+        assert!(config.blenders.is_empty());
     }
 
     #[test]
@@ -218,7 +218,7 @@ pub mod tests {
         // call to remove invalid blender
         config.remove_invalid_blender();
         // should hold no blender in mockup
-        assert!(config.blenders.iter().count() == 0);
+        assert!(config.blenders.is_empty());
     }
 
     #[test]

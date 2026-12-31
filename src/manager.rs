@@ -250,7 +250,7 @@ pub(crate) mod tests {
         let mock = mock_manager(Some(config), Some(portal));
 
         let list = mock.get_online_version();
-        assert_eq!(list.iter().count(), 0);
+        assert_eq!(list.len(), 0);
     }
 
     #[test]
@@ -276,7 +276,7 @@ pub(crate) mod tests {
 
         mock.set_install_path(&new_path);
         assert_ne!(original_path, &new_path);
-        assert_eq!(get_install_path(&mock.get_config()), &new_path);
+        assert_eq!(get_install_path(mock.get_config()), &new_path);
     }
 
     #[test]

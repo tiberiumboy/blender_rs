@@ -251,8 +251,8 @@ pub(crate) mod tests {
         let unmatched = Version::new(4, 1, 0);
         let acceptable = Version::new(4, 0, 0);
         assert!(mock.version_match(&version));
-        assert_eq!(mock.version_match(&unmatched), false);
-        assert_eq!(mock.version_match(&acceptable), true);
+        assert!(!mock.version_match(&unmatched));
+        assert!(mock.version_match(&acceptable));
     }
 
     #[test]

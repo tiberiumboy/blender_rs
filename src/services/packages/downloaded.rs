@@ -252,7 +252,7 @@ pub(crate) mod tests {
     #[test]
     fn assure_get_version_succeed() {
         let downloads = mock_downloaded();
-        assert!(downloads.get_version().eq(&downloads.origin.get_version()));
+        assert!(downloads.get_version().eq(downloads.origin.get_version()));
     }
 
     #[test]

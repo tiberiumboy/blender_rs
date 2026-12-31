@@ -489,12 +489,12 @@ pub(crate) mod tests {
     use crate::blender::MACOS_PATH;
 
     pub(crate) fn mock_blender_data(path: Option<PathBuf>, version: Version) -> BlenderData {
-        BlenderData::new(path.unwrap_or(PathBuf::new()), version)
+        BlenderData::new(path.unwrap_or_default(), version)
     }
 
     // must be accessible within crate for unit test purposes.
     pub(crate) fn mock_blender(path: Option<PathBuf>, version: Version) -> Blender<Idle> {
-        let executable = path.unwrap_or(PathBuf::new());
+        let executable = path.unwrap_or_default();
         let data = BlenderData {
             executable,
             version,

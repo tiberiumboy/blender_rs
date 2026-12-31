@@ -83,8 +83,7 @@ pub mod tests {
             HardwareMode::BOTH,
             NonZero::new(1).unwrap(),
             Format::default(),
-            0,
-            1,
+            Range { start: 0, end: 1 },
         );
         assert!(config.is_ok());
     }

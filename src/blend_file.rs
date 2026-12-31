@@ -185,7 +185,7 @@ pub(crate) mod tests {
         let mut example_path = get_default_example_path();
         // replace .blend to .txt
         // then call the function to make sure that blend service rejects non .blend formats.
-        assert!(example_path.set_extension(".txt".to_owned()));
+        assert!(example_path.set_extension(".txt"));
 
         let blend_file = BlendFile::try_from(example_path);
         assert!(blend_file.is_err());

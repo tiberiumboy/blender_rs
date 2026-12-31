@@ -59,13 +59,13 @@ struct Args {
 /// Try download blender and append to the collection
 #[cfg(feature = "manager")]
 fn handle_download_blender(manager: &mut Manager, version: &Version) -> Result<(), std::io::Error> {
-    match manager.fetch_blender(&version) {
+    match manager.fetch_blender(version) {
         Ok(blender) => println!(
             "[Success] Blender {} installed at {}",
             blender.get_version(),
             blender.get_executable().to_string_lossy()
         ),
-        Err(e) => eprintln!("[Fail] Unable to fetch blender {}: {:?}", &version, e),
+        Err(e) => eprintln!("[Fail] Unable to fetch blender {}: {:?}", version, e),
     }
     // you should at least save the record if it has been modified. Otherwise all record changes will not be saved away.
     let config = manager.get_config();
@@ -84,9 +84,8 @@ fn main() {
     let args = Args::parse();
 
     let config = get_blend_config_from_local().expect("Must have blender config to continue!");
-    let mut manager = Manager::load(config).expect(&format!(
-        "Unable to launch manager, must have valid config!"
-    ));
+    let mut manager =
+        Manager::load(config).expect("Unable to launch manager, must have valid config!");
 
     // find a way to accept "add" "edit" "delete" blender collection. Modify and save the list verbosely.
     match args.command {

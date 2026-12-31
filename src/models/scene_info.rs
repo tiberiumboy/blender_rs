@@ -24,8 +24,8 @@ pub struct SceneInfo {
     pub cameras: Vec<Camera>,
     pub frame_start: Frame,
     pub frame_end: Frame,
-    render_width: i32,
-    render_height: i32,
+    render_width: i32,  // This should be unsigned?
+    render_height: i32, // This should be unsigned?
     fps: FrameRate,
     sample: Sample,
     output: PathBuf,
@@ -159,12 +159,19 @@ pub mod tests {
     use super::*;
 
     pub fn mock_scene_info() -> SceneInfo {
-        let mut default = SceneInfo::default();
-        default.frame_start = 1;
-        default.frame_end = 2;
-        default.render_width = 1280;
-        default.render_height = 720;
-        default
+        let fps = NonZero::new(24).unwrap();
+        let sample = NonZero::new(32).unwrap();
+        SceneInfo {
+            scenes: Default::default(),
+            cameras: Default::default(),
+            frame_start: 1,
+            frame_end: 2,
+            render_height: 1280,
+            render_width: 720,
+            fps,
+            sample,
+            output: Default::default(),
+        }
     }
 
     #[test]
@@ -172,7 +179,7 @@ pub mod tests {
         let default = SceneInfo::default();
         assert_eq!(default.frame_start, 0);
         assert_eq!(default.frame_end, 0);
-        assert_eq!(default.cameras.iter().count(), 0);
-        assert_eq!(default.scenes.iter().count(), 0);
+        assert_eq!(default.cameras.len(), 0);
+        assert_eq!(default.scenes.len(), 0);
     }
 }

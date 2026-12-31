@@ -143,6 +143,9 @@ mod tests {
 
     fn mock_blender_process(echo: Option<String>) -> Process {
         let echo = echo.unwrap_or("echo Blender 5.2.0".to_owned());
+        // TODO: see about fixing this to avoid zombie process on unit test server.
+        // It really shouldn't matter since it's a echo command? Shouldn't have to wait().
+        #[allow(clippy::zombie_processes)]
         let mut cmd = Command::new("sh")
             .arg("-c")
             .arg(echo)

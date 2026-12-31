@@ -289,7 +289,7 @@ pub mod tests {
         let mut mock = mock_portal(None);
         let list = mock.get_downloads();
         // should contain no download list from mock
-        assert_eq!(list.iter().count(), 0);
+        assert_eq!(list.len(), 0);
 
         let new_category = mock_blender_category(Some(&Version::new(5, 2, 0)));
         let recent_category = mock_blender_category(None);
@@ -298,7 +298,7 @@ pub mod tests {
         mock.list.append(&mut list);
         let list = mock.get_downloads();
         // currently all of the mock_blender_category does not have any links collection, therefore the number of links exported from mock will be 0.
-        assert_eq!(list.iter().count(), 0);
+        assert_eq!(list.len(), 0);
     }
 
     // #[test]

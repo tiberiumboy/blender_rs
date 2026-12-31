@@ -6,9 +6,9 @@ use super::{
 };
 use crate::blender::Frame;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
 use std::thread::available_parallelism;
 use std::{io::Result as IoResult, num::NonZero};
+use std::{path::PathBuf, range::Range};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -39,32 +39,6 @@ pub struct BlenderConfiguration {
 }
 
 impl BlenderConfiguration {
-    fn new(
-        output: PathBuf,
-        scene_info: BlenderScene,
-        cores: NonZero<usize>,
-        processor: Processor,
-        hardware_mode: HardwareMode,
-        sample: Sample,
-        format: Format,
-        crop: bool,
-        start: Frame,
-        end: Frame,
-    ) -> Self {
-        BlenderConfiguration {
-            output,
-            scene_info,
-            cores,
-            processor,
-            hardware_mode,
-            sample,
-            format,
-            crop,
-            start,
-            end,
-        }
-    }
-
     // Create a configuration for Python script to run and utilize from.
     pub(crate) fn create(
         output: PathBuf,
@@ -73,12 +47,11 @@ impl BlenderConfiguration {
         hardware_mode: HardwareMode,
         sample: Sample,
         format: Format,
-        start: Frame,
-        end: Frame,
+        range: Range<Frame>,
     ) -> IoResult<BlenderConfiguration> {
         // try to pull the core, or throw error
         let cores = available_parallelism()?;
-        Ok(Self::new(
+        let config = BlenderConfiguration {
             output,
             scene_info,
             cores,
@@ -86,10 +59,11 @@ impl BlenderConfiguration {
             hardware_mode,
             sample,
             format,
-            false,
-            start,
-            end,
-        ))
+            crop: false,
+            start: range.start,
+            end: range.end,
+        };
+        Ok(config)
     }
 }
 

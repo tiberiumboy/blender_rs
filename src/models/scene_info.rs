@@ -50,30 +50,6 @@ impl Default for SceneInfo {
 }
 
 impl SceneInfo {
-    fn new(
-        scenes: Vec<SceneName>,
-        cameras: Vec<Camera>,
-        frame_start: Frame,
-        frame_end: Frame,
-        render_width: i32,
-        render_height: i32,
-        fps: FrameRate,
-        sample: Sample,
-        output: impl AsRef<Path>,
-    ) -> Self {
-        SceneInfo {
-            scenes,
-            cameras,
-            frame_start,
-            frame_end,
-            render_width,
-            render_height,
-            fps,
-            sample,
-            output: output.as_ref().to_path_buf(),
-        }
-    }
-
     pub fn selected_camera(&self) -> String {
         self.cameras.first().unwrap_or(&"".to_owned()).to_owned()
     }
@@ -85,17 +61,17 @@ impl SceneInfo {
     pub fn process(blend: &Blend) -> Result<Self, BlenderError> {
         let default_framerate = NonZero::new(1).unwrap();
         let default_sample = NonZero::new(1).unwrap();
-        let mut scene_info = Self::new(
-            Vec::new(),
-            Vec::new(),
-            0,
-            0,
-            0,
-            0,
-            default_framerate,
-            default_sample,
-            PathBuf::new(),
-        );
+        let mut scene_info = SceneInfo {
+            scenes: Vec::new(),
+            cameras: Vec::new(),
+            frame_start: 0,
+            frame_end: 0,
+            render_width: 0,
+            render_height: 0,
+            fps: default_framerate,
+            sample: default_sample,
+            output: PathBuf::new(),
+        };
         // this denotes how many scene objects there are.
         for obj in blend.instances_with_code(*b"SC") {
             let scene = obj.get("id").get_string("name").replace("SC", ""); // not the correct name usage?

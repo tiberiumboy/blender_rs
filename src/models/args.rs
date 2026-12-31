@@ -23,6 +23,7 @@ use std::{
     fs,
     io::Result as IoResult,
     path::{Path, PathBuf},
+    range::Range,
 };
 
 // Blender 4.2 introduce a new enum called BLENDER_EEVEE_NEXT, which is currently handle in python file atm.
@@ -67,6 +68,10 @@ impl Args {
         // part of this file doesn't make a lot of sense here?
         // what happen here?
         let info: PeekResponse = self.file.peek_response();
+        let range = Range {
+            start: self.start,
+            end: self.end,
+        };
         BlenderConfiguration::create(
             self.output.clone(),
             info.current.clone(),
@@ -74,8 +79,7 @@ impl Args {
             self.mode.clone(),
             info.current.render_setting.sample,
             info.current.render_setting.format,
-            self.start,
-            self.end,
+            range,
         )
     }
 

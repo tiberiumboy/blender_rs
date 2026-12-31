@@ -78,11 +78,7 @@ impl Manager {
 
     fn new(mut config: BlenderConfig, portal: Portal) -> Self {
         config.remove_invalid_blender();
-
-        Manager {
-            config: config,
-            portal: portal,
-        }
+        Manager { config, portal }
     }
 
     pub fn check_compressed_by_file_name(&self, zip_file_name: &str) -> Option<PathBuf> {
@@ -94,7 +90,7 @@ impl Manager {
     pub fn load(config: BlenderConfig) -> Result<Self, ManagerError> {
         let download_path: &PathBuf = &config.clone().into();
         let mut cache = Self::cache().write().unwrap();
-        let portal = Portal::fetch(&download_path, &mut cache)?;
+        let portal = Portal::fetch(download_path, &mut cache)?;
         cache.save().map_err(ManagerError::IoError)?;
         Ok(Self::new(config, portal))
     }
@@ -180,7 +176,7 @@ impl Manager {
                         let blender = self.portal.download_blender(version)?;
                         // Expects no history previously stored due to match conditions above. If it breaks, something is seriously wrong.
                         if let Some(old_value) = self.add_blender(&blender)? {
-                            panic!("Record contain existing record, but filter above assure we didn't have it? {old_value:?}\n{:?}", &blender);
+                            panic!("Record contain existing record, but filter above assure we didn't have it? {old_value:?}\n{:?}", blender);
                         }
                         Ok(blender)
                     }

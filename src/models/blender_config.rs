@@ -122,9 +122,9 @@ impl Default for BlenderConfig {
     }
 }
 
-impl Into<PathBuf> for BlenderConfig {
-    fn into(self) -> PathBuf {
-        self.install_path
+impl From<BlenderConfig> for PathBuf {
+    fn from(val: BlenderConfig) -> Self {
+        val.install_path
     }
 }
 

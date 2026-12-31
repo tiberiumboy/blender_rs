@@ -89,21 +89,21 @@ impl BlendFile {
     }
 }
 
-impl Into<PathBuf> for BlendFile {
-    fn into(self) -> PathBuf {
-        self.inner
+impl From<BlendFile> for PathBuf {
+    fn from(val: BlendFile) -> Self {
+        val.inner
     }
 }
 
-impl Into<RenderSetting> for BlendFile {
-    fn into(self) -> RenderSetting {
-        self.render_setting
+impl From<BlendFile> for RenderSetting {
+    fn from(val: BlendFile) -> Self {
+        val.render_setting
     }
 }
 
-impl Into<SceneInfo> for BlendFile {
-    fn into(self) -> SceneInfo {
-        self.scene_info
+impl From<BlendFile> for SceneInfo {
+    fn from(val: BlendFile) -> Self {
+        val.scene_info
     }
 }
 

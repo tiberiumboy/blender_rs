@@ -4,10 +4,11 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use url::Url;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Bundle {
-    pub content: Downloaded,
+    content: Downloaded,
     executable: PathBuf,
 }
 
@@ -28,7 +29,25 @@ impl BlenderPath for Bundle {
 
 impl PackageT for Bundle {
     fn get_version(&self) -> &semver::Version {
-        self.content.origin.get_version()
+        self.content.get_version()
+    }
+}
+
+impl From<Bundle> for Downloaded {
+    fn from(value: Bundle) -> Self {
+        value.content
+    }
+}
+
+impl From<Bundle> for PathBuf {
+    fn from(value: Bundle) -> Self {
+        value.executable
+    }
+}
+
+impl From<Bundle> for Url {
+    fn from(value: Bundle) -> Self {
+        value.content.into()
     }
 }
 
@@ -39,7 +58,7 @@ pub(crate) mod tests {
 
     pub(crate) fn mock_bundle() -> Bundle {
         let download = mock_downloaded();
-        let path = download.content.clone();
+        let path = download.clone().into();
         Bundle::new(download, path)
     }
 

@@ -1,16 +1,15 @@
 use crate::{
     blender::Blender,
-    services::{
-        category::BlenderCategoryError,
-        packages::{
-            bundle::Bundle, /* custom::Custom, */ download_link::DownloadLink,
-            downloaded::Downloaded, BlenderPath,
-        },
+    services::packages::{
+        bundle::Bundle,
+        download_link::{DownloadLink, DownloadLinkError},
+        downloaded::Downloaded,
+        BlenderPath,
     },
 };
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use std::io::Error as IoError;
+use std::io::{Error as IoError, ErrorKind};
 use std::path::Path;
 
 pub(crate) trait PackageT {
@@ -24,7 +23,7 @@ pub(crate) trait PackageT {
     We have method implementations to gracefully fetch the package.
 */
 #[derive(Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Package {
+pub enum Package {
     // Only contains download link
     Metadata(DownloadLink),
     // contains download origin and path to downloaded content
@@ -39,22 +38,34 @@ pub(crate) enum Package {
 }
 
 impl Package {
-    // This is design to check internal source and verify the package is indeed correct, otherwise return the current state it failed in
+    // This is design to check internal source and verify the package exist, otherwise return the current state it failed in
     // we are only provided with a source.
     pub fn check_package(
         link: DownloadLink,
         destination: impl AsRef<Path>,
-    ) -> Result<Package, BlenderCategoryError> {
-        let downloaded = match link.content_exist(destination) {
+    ) -> Result<Package, IoError> {
+        let path = destination.as_ref();
+        let downloaded = match link.check_content_exist(path) {
             Ok(downloaded) => downloaded,
-            Err(download_link) => return Ok(Package::Metadata(download_link)),
+            Err(dl_link_error) => {
+                let msg = match dl_link_error {
+                    DownloadLinkError::NotFound => {
+                        IoError::new(ErrorKind::NotFound, format!("{:?}", path))
+                    }
+                    DownloadLinkError::Io(error) => error,
+                };
+
+                return Err(msg);
+            }
         };
 
-        match downloaded.check_unpacked() {
-            Ok(bundle) => Ok(Package::Bundle(bundle)),
-            // Do not unzip, simply return the current state and move on.
-            Err(downloaded) => Ok(Package::Downloaded(downloaded)),
-        }
+        let bundle = downloaded.check_unpacked()?;
+        Ok(Package::Bundle(bundle))
+        // match  {
+        //     Ok(bundle) => Ok(Package::Bundle(bundle)),
+        //     // Do not unzip, simply return the current state and move on.
+        //     Err(downloaded) => Ok(Package::Downloaded(downloaded?)),
+        // }
     }
 
     // This is an attempt to download from url, extract, and provide package ready to be used for blender.

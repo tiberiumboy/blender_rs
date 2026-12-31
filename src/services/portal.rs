@@ -149,9 +149,9 @@ impl Portal {
     pub fn check_compressed_blender_by_file_name(&self, zip_file_name: &str) -> Option<PathBuf> {
         self.list.iter().fold(None, |_, category| {
             category.get_packages().iter().find_map(|package| {
-                let path = match package {
-                    Package::Downloaded(downloaded) => Some(downloaded.content.clone()),
-                    Package::Bundle(bundle) => Some(bundle.content.content.clone()),
+                let path: Option<PathBuf> = match package {
+                    Package::Downloaded(downloaded) => Some(downloaded.clone().into()),
+                    Package::Bundle(bundle) => Some(bundle.clone().into()),
                     _ => None,
                 };
 

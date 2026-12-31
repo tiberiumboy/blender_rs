@@ -100,19 +100,20 @@ impl Manager {
         self.portal
             .get_downloads()
             .iter()
-            .map(|package| match package {
-                Package::Metadata(download_link) => (
-                    download_link.get_download_url().to_owned(),
-                    download_link.get_version().to_owned(),
-                ),
-                Package::Downloaded(downloaded) => (
-                    downloaded.origin.get_download_url().to_owned(),
-                    downloaded.get_version().to_owned(),
-                ),
-                Package::Bundle(bundle) => (
-                    bundle.content.origin.get_download_url().to_owned(),
-                    bundle.get_version().to_owned(),
-                ),
+            .map(|package| -> (Url, Version) {
+                match package {
+                    Package::Metadata(download_link) => (
+                        download_link.get_download_url().to_owned(),
+                        download_link.get_version().to_owned(),
+                    ),
+                    Package::Downloaded(downloaded) => {
+                        // could this all be simplfied?
+                        (downloaded.clone().into(), downloaded.clone().into())
+                    }
+                    Package::Bundle(bundle) => {
+                        (bundle.clone().into(), bundle.get_version().to_owned())
+                    }
+                }
             })
             .collect::<Vec<(Url, Version)>>()
     }

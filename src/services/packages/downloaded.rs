@@ -1,6 +1,5 @@
 #[cfg(target_os = "macos")]
 use crate::blender::MACOS_PATH;
-use crate::services::category::BlenderCategoryError;
 use crate::services::packages::bundle::Bundle;
 use crate::services::packages::package::{Package, PackageT};
 use crate::{services::packages::download_link::DownloadLink, utils::get_extension};
@@ -8,13 +7,14 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 use std::env::consts::OS;
-use std::io::Error as IoError;
+use std::io::{Error as IoError, ErrorKind};
 use std::path::{Path, PathBuf};
+use url::Url;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Downloaded {
-    pub origin: DownloadLink,
-    pub content: PathBuf,
+pub struct Downloaded {
+    origin: DownloadLink,
+    content: PathBuf,
 }
 
 impl Downloaded {
@@ -23,13 +23,14 @@ impl Downloaded {
     }
 
     // return the path of execution entry point (mac specific)
-    fn get_executable_path(&self) -> Result<PathBuf, BlenderCategoryError> {
+    fn get_executable_path(&self) -> Result<PathBuf, IoError> {
         let path = self.get_content_path()?;
         cfg_select! {
             target_os = "macos" => Ok(path.join("Blender.app").join(MACOS_PATH)),
             target_os = "linux" => Ok(path.join("blender")),
             target_os = "windows" => Ok(path.join("Blender.exe")),
-            _ => Err(BlenderCategoryError::UnsupportedOS(OS.into())),
+            _ => Err(IoError::new(ErrorKind::Unsupported, OS))
+            // _ => Err(BlenderCategoryError::UnsupportedOS(OS.into())),
         }
     }
 
@@ -40,8 +41,8 @@ impl Downloaded {
 
     // return the destination of application source and bundle (mac specific)
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
-    fn get_content_path(&self) -> Result<PathBuf, BlenderCategoryError> {
-        let ext = get_extension().map_err(|e| BlenderCategoryError::UnsupportedOS(e.into()))?;
+    fn get_content_path(&self) -> Result<PathBuf, IoError> {
+        let ext = get_extension().map_err(|e| IoError::new(ErrorKind::Unsupported, e))?;
         // A hack- get_extension does not include period, so we need to include the period to generate the folder name correctly
         // TODO: is there a better way to handle this extension replacement?
         let folder_name = self.origin.get_file_name().replace(&format!(".{ext}"), ""); // remove the extension
@@ -160,15 +161,18 @@ impl Downloaded {
     }
 
     // TODO: Getting error that err variant is too large. 176 bytes
-    pub fn check_unpacked(self) -> Result<Bundle, Downloaded> {
+    pub fn check_unpacked(self) -> Result<Bundle, IoError> {
         // here we would navigate to the extracted directory based on the rules generated in this struct, if the path to executable exist, then return Bundle, otherwise return itself.
         // assuming the logic goes - in the same path destination as compressed content, there should be a folder containing the extracted content.
-        if let Ok(executable_path) = self.get_executable_path() {
-            if executable_path.exists() {
-                return Ok(Bundle::new(self, executable_path));
-            }
+        let executable_path = self.get_executable_path()?;
+        if executable_path.exists() {
+            Ok(Bundle::new(self, executable_path))
+        } else {
+            Err(IoError::new(
+                ErrorKind::NotFound,
+                format!("{executable_path:?}"),
+            ))
         }
-        Err(self)
     }
 
     pub fn extract(self) -> Package {
@@ -192,6 +196,30 @@ impl Downloaded {
 impl PackageT for Downloaded {
     fn get_version(&self) -> &Version {
         self.origin.get_version()
+    }
+}
+
+impl From<Downloaded> for DownloadLink {
+    fn from(value: Downloaded) -> Self {
+        value.origin
+    }
+}
+
+impl From<Downloaded> for PathBuf {
+    fn from(value: Downloaded) -> Self {
+        value.content
+    }
+}
+
+impl From<Downloaded> for Url {
+    fn from(value: Downloaded) -> Self {
+        value.origin.get_download_url().to_owned()
+    }
+}
+
+impl From<Downloaded> for Version {
+    fn from(value: Downloaded) -> Self {
+        value.origin.into()
     }
 }
 

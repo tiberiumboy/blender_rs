@@ -1,7 +1,4 @@
-use crate::services::{
-    // category::BlenderCategoryError,
-    packages::{downloaded::Downloaded, package::PackageT},
-};
+use crate::services::packages::{downloaded::Downloaded, package::PackageT};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -11,14 +8,22 @@ use std::{
 };
 use url::Url;
 
+#[derive(Debug)]
+pub enum DownloadLinkError {
+    /// File does not exist
+    NotFound,
+    /// Generic download failure
+    Io(IoError),
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DownloadLink {
-    /// Blender version
-    version: Version,
     /// File name
     file_name: String, // contains extensions!
     /// Download origin source
     download_url: Url,
+    /// Blender version
+    version: Version,
 }
 
 impl DownloadLink {
@@ -43,61 +48,94 @@ impl DownloadLink {
                 "Unable to fetch last path segments from url!",
             ))?
             .to_owned();
+
         Ok(Self::new(name, url, version))
     }
 
     #[inline]
     fn download_path(&self, install_path: impl AsRef<Path>) -> PathBuf {
-        install_path.as_ref().join(&self.file_name)
+        let path = install_path.as_ref();
+
+        // TODO: Strange branching from AI
+        if !path.is_absolute() {
+            path.join(&self.file_name)
+        } else {
+            path.join("Blender").join(&self.file_name)
+        }
     }
 
     pub fn get_file_name(&self) -> &str {
         &self.file_name
     }
 
+    /// Return the url path to download from
     pub fn get_download_url(&self) -> &Url {
         &self.download_url
     }
 
-    // Destination expects absolute path    // TODO: clippy is warning that the Err variant is very large (152 bytes)
-    pub fn content_exist(self, destination: impl AsRef<Path>) -> Result<Downloaded, DownloadLink> {
-        let path = self.download_path(destination);
-        if path.exists() {
-            let downloaded = Downloaded::new(self, path);
-            return Ok(downloaded);
-        }
-        Err(self)
+    /// Return the version associated with download link
+    pub fn get_version(&self) -> &Version {
+        &self.version
     }
 
-    // at this point here we will download the link and return an updated state
+    /// Check if the file already exists at the destination
+    /// Returns Ok(Downloaded) if file exists, Err(DownloadLink) otherwise
+    pub fn check_content_exist(
+        self,
+        destination: impl AsRef<Path>,
+    ) -> Result<Downloaded, DownloadLinkError> {
+        let path = self.download_path(destination);
+        if path.exists() {
+            Ok(Downloaded::new(self, path))
+        } else {
+            Err(DownloadLinkError::NotFound)
+        }
+    }
+
+    /// Download the file to the specified destination
     pub fn download(self, destination: impl AsRef<Path>) -> Result<Downloaded, IoError> {
-        // got a permission denied here? Interesting?
-        // I need to figure out why and how I can stop this from happening?
+        // Create parent directories if they don't exist
         fs::create_dir_all(&destination)?;
 
-        // create a target name
         let target = self.download_path(destination);
 
-        // Check and see if we haven't download the file already
+        // Only download if file doesn't exist
         if !target.exists() {
-            // Here we make the call to attohttpc
             // Download the file from the internet
-            let response = attohttpc::get(self.download_url.as_str())
-                .send()
-                .map_err(IoError::other)?;
-            // TODO: See if there's a better way to save or store the file?
-            // It's like why can't we stream directly to io?
-            match response.bytes() {
-                Ok(data) => fs::write(&target, data)?,
-                Err(e) => eprintln!("Fail to read data from response! {e:?}"),
-            }
+            let response = attohttpc::get(self.download_url.as_str()).send()?;
+            let data = response.bytes()?;
+            fs::write(&target, &data)?;
         }
 
         // Assume the file we download are zipped/compressed.
-        Ok(Downloaded {
-            origin: self,
-            content: target,
-        })
+        Ok(Downloaded::new(self, target))
+    }
+}
+
+impl From<DownloadLink> for String {
+    fn from(value: DownloadLink) -> Self {
+        value.file_name
+    }
+}
+
+impl From<DownloadLink> for Url {
+    fn from(value: DownloadLink) -> Url {
+        value.download_url
+    }
+}
+
+impl From<DownloadLink> for Version {
+    fn from(value: DownloadLink) -> Self {
+        value.version
+    }
+}
+
+impl From<DownloadLink> for PathBuf {
+    fn from(value: DownloadLink) -> Self {
+        // where would insetall_path be located?
+        // TODO: Find a way to get a download preference location. For now, assume path from cursor.
+        let install_path = Path::new("./");
+        value.download_path(install_path)
     }
 }
 

@@ -14,6 +14,7 @@ use std::{
 #[cfg(feature = "manager")]
 static EXT: OnceLock<String> = OnceLock::new();
 #[cfg(feature = "manager")]
+#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 static ARCH: OnceLock<String> = OnceLock::new();
 
 /// Fetch the configuration path for blender.
@@ -42,15 +43,15 @@ pub fn get_blend_config_from_local() -> IoResult<BlenderConfig> {
 
 #[cfg(feature = "manager")]
 #[cfg(target_os = "linux")]
-const COMPRESSION_EXTENSION: &'static str = "tar.xz";
+const COMPRESSION_EXTENSION: &str = "tar.xz";
 
 #[cfg(feature = "manager")]
 #[cfg(target_os = "windows")]
-const COMPRESSION_EXTENSION: &'static str = "zip";
+const COMPRESSION_EXTENSION: &str = "zip";
 
 #[cfg(feature = "manager")]
 #[cfg(target_os = "macos")]
-const COMPRESSION_EXTENSION: &'static str = "dmg";
+const COMPRESSION_EXTENSION: &str = "dmg";
 
 /// Return extension matching to the current operating system. Windows(zip), Linux(tar.xz), or MacOS(dmg)
 /// This will return extension name without the initial period. Any period is treated as extension of extension (e.g. tar.xz)
@@ -64,10 +65,10 @@ pub(crate) fn get_extension() -> Result<&'static str, &'static str> {
 
 #[cfg(feature = "manager")]
 #[cfg(target_arch = "x86_64")]
-const TARGET_ARCH: &'static str = "x64";
+const TARGET_ARCH: &str = "x64";
 #[cfg(feature = "manager")]
 #[cfg(target_arch = "aarch64")]
-const TARGET_ARCH: &'static str = "arm64";
+const TARGET_ARCH: &str = "arm64";
 
 /// Fetch Valid architecture. "x64" or "arm64"(apple silicon) are the currently valid arch available
 #[inline]

@@ -1,5 +1,5 @@
 use crate::{
-    blender::{Blender, ComputerGraphicsProgram, Idle},
+    blender::{Blender, Idle},
     services::packages::{downloaded::Downloaded, package::PackageT, BlenderPath},
 };
 use serde::{Deserialize, Serialize};

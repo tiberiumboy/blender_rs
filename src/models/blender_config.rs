@@ -1,4 +1,4 @@
-use crate::blender::{Blender, BlenderData, ComputerGraphicsProgram, Idle};
+use crate::blender::{Blender, BlenderData, Idle};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -54,9 +54,10 @@ impl BlenderConfig {
     /// Return a reference to matching partial version, but uses latest patch
     /// Major must match, Minor will match if greater than 0. Patch will always be the latest version possible.
     pub(crate) fn get_blender_partial(&self, major: u64, minor: u64) -> Option<Blender<Idle>> {
-        self.blenders
+        let entry = self
+            .blenders
             .values()
-            .fold(None, |latest: Option<Blender<Idle>>, item| {
+            .fold(None, |latest: Option<BlenderData>, item| {
                 let current_version = item.get_version();
 
                 if current_version.major.ne(&major) {
@@ -74,8 +75,11 @@ impl BlenderConfig {
                     }
                 }
 
-                Blender::from_executable(item.get_executable()).ok()
-            })
+                // TODO: find a way to handle this better?
+                Some(item.to_owned())
+            });
+
+        entry.and_then(|data| Blender::from_executable(data.get_executable()).ok())
     }
 
     /// Remove any invalid blender path entry from BlenderConfig

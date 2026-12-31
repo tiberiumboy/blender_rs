@@ -1,5 +1,5 @@
 use crate::{
-    blender::{Blender, BlenderError, ComputerGraphicsProgram},
+    blender::{Blender, BlenderError},
     services::packages::{package::PackageT, BlenderPath},
 };
 use semver::Version;
@@ -14,11 +14,10 @@ pub(crate) struct Custom {
 }
 
 impl Custom {
-
     fn new(version: Version, executable: impl AsRef<Path>) -> Self {
         Custom {
             version,
-            executable: executable.as_ref().to_path_buf()
+            executable: executable.as_ref().to_path_buf(),
         }
     }
 
@@ -26,7 +25,7 @@ impl Custom {
     pub fn try_from(path: impl AsRef<Path>) -> Result<Self, BlenderError> {
         let blender = Blender::from_executable(path)?;
         let version = blender.get_version().to_owned();
-        let executable = blender.get_executable().to_owned(); 
+        let executable = blender.get_executable().to_owned();
         Ok(Custom::new(version, executable))
     }
 }
@@ -47,7 +46,7 @@ impl PackageT for Custom {
 mod tests {
     use std::fs;
 
-use super::*;
+    use super::*;
 
     // #[test]
     // fn assure_new_succeed() {
@@ -55,10 +54,10 @@ use super::*;
     // }
 
     fn mock_custom(version: Option<Version>, executable: Option<PathBuf>) -> Custom {
-        let version = version.unwrap_or(Version::new(4,2,0));
+        let version = version.unwrap_or(Version::new(4, 2, 0));
         let default_path = fs::canonicalize(PathBuf::from("./")).expect("Should be valid!");
         let executable = executable.unwrap_or(default_path);
-        
+
         Custom::new(version, executable)
     }
 
@@ -74,11 +73,11 @@ use super::*;
     fn assure_invalid_blender_path_errors() {
         // try_from() should throw error on invalid file path
         let path = fs::canonicalize(PathBuf::from("./")).expect("Should be valid");
-        let version = Version::new(4,2,0);
+        let version = Version::new(4, 2, 0);
         let custom = Custom::try_from(path.clone());
         assert!(custom.is_err());
-        
-        // get_blender() should return none for invalid file path 
+
+        // get_blender() should return none for invalid file path
         let custom = Custom::new(version, path);
         let blender = custom.get_blender();
         assert!(blender.is_none());

@@ -17,7 +17,7 @@ Story:
             configuration modification (New blender installation, download new version, cache refresh, etc). Limits API usage once we update phantom state to save or load.
 
 */
-use crate::blender::{Blender, BlenderData, ComputerGraphicsProgram};
+use crate::blender::{Blender, BlenderData};
 use crate::models::blender_config::BlenderConfig;
 use crate::page_cache::PageCache;
 use crate::services::packages::package::{Package, PackageT};
@@ -43,6 +43,7 @@ pub enum ManagerError {
     },
     RequestError(String),
     IoError(std::io::Error),
+    // Category(category::BlenderCategoryError),
     UrlParseError(String),
     PageCacheError(String),
     BlenderError {
@@ -134,7 +135,7 @@ impl Manager {
     /// Returns old blender value that was replaced by the new updated value.
     pub fn add_blender(&mut self, blender: &Blender) -> Result<Option<BlenderData>, ManagerError> {
         // Returns None if previously doesn't exist, or Some(old_value) when the record has been updated.
-        Ok(self.config.insert_blender(&blender))
+        Ok(self.config.insert_blender(blender))
     }
 
     /// Remove blender installation from the manager list.

@@ -2,8 +2,9 @@
 use blender_rs::blend_file::BlendFile;
 #[cfg(feature = "manager")]
 use blender_rs::blender::get_blend_config_from_local;
-#[cfg(feature = "manager")]
-use blender_rs::blender::ComputerGraphicsProgram;
+// I'm not sure where did this went?
+// #[cfg(feature = "manager")]
+// use blender_rs::blender::ComputerGraphicsProgram;
 #[cfg(feature = "manager")]
 use blender_rs::blender::Manager;
 #[cfg(feature = "manager")]

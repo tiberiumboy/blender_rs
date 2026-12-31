@@ -57,6 +57,7 @@ WARN:
 
 #[cfg(feature = "manager")]
 pub use crate::manager::{Manager, ManagerError};
+use crate::models::event::BlenderEvent;
 pub use crate::models::{args::Args, blender_config::BlenderConfig};
 pub use crate::state::{idle::Idle, process::Process};
 pub use crate::utils::get_blend_config_from_local;
@@ -154,6 +155,7 @@ impl BlenderData {
 #[derive(Debug, Clone)]
 pub struct Blender<State = Idle> {
     data: BlenderData,
+    #[allow(dead_code)]
     process: Option<Arc<Mutex<Process>>>,
     /// Controls the nature of the application running.
     state: PhantomData<State>,
@@ -289,6 +291,8 @@ impl Blender<Idle> {
         Ok(BufReader::new(stdout))
     }
 
+    // TODO: Investigate and see if this is still used? I'm not quite sure where this is used?
+    #[allow(dead_code)]
     fn serialize(data: BlenderData) -> Result<Blender<Idle>, IoError> {
         // first - check and see if the data is valid.
 
@@ -334,6 +338,10 @@ impl Blender<Process> {
             process: None,
             state: PhantomData::<Idle>,
         })
+    }
+
+    pub fn read(&mut self) -> Option<BlenderEvent> {
+        self.process.take()?.lock().read()
     }
 }
 

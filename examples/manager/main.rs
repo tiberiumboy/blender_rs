@@ -3,7 +3,7 @@
 // Requires feature flag "manager"
 #[cfg(feature = "manager")]
 use blender_rs::{
-    blender::{get_blend_config_from_local, Blender, ComputerGraphicsProgram},
+    blender::{get_blend_config_from_local, Blender},
     manager::Manager,
     utils,
 };

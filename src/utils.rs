@@ -3,13 +3,15 @@ use crate::blender::BlenderConfig;
 use std::env::consts::ARCH;
 #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
 use std::env::consts::OS;
-use std::path::PathBuf;
 #[cfg(feature = "manager")]
 use std::sync::OnceLock;
+use std::{env, path::PathBuf};
 use std::{
     fs,
     io::{Error as IoError, ErrorKind, Result as IoResult},
 };
+
+static LOG_ERRORS: OnceLock<bool> = OnceLock::new();
 
 #[cfg(feature = "manager")]
 static EXT: OnceLock<String> = OnceLock::new();
@@ -77,6 +79,17 @@ pub(crate) fn get_valid_arch() -> Result<&'static str, &'static str> {
     #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
     return Err(ARCH);
     Ok(ARCH.get_or_init(|| TARGET_ARCH.to_owned()))
+}
+
+// could we use this as some sort of macro or omit at compile time?
+pub(crate) fn log_errors() -> bool {
+    LOG_ERRORS
+        .get_or_init(|| {
+            env::var("DEBUG")
+                .map(|v| !v.trim().is_empty())
+                .unwrap_or_default()
+        })
+        .to_owned()
 }
 
 #[cfg(test)]

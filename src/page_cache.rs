@@ -1,16 +1,13 @@
-// use crate::constant::MAX_VALID_DAYS;
-use regex::Regex;
+use crate::cache::Cache;
 use serde::{Deserialize, Serialize};
 use std::io::{BufReader, Error, ErrorKind, Result as IoResult};
-// use std::path::Path;
-use std::sync::LazyLock;
 use std::time::Duration;
 use std::{collections::HashMap, fs, path::PathBuf, time::SystemTime};
 use url::Url;
 
+// Expiration policy configuration
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-enum ExpirationUnits {
-    Disable,
+pub(crate) enum ExpirationUnits {
     Day(i8),
     Week(i8),
     Month(i8),
@@ -25,25 +22,18 @@ impl ExpirationUnits {
     const WEEK_INTO_HOURS: u64 = Self::DAY_INTO_HOURS * Self::DAYS_TO_WEEK;
     const MONTH_INTO_HOURS: u64 = Self::DAY_INTO_HOURS * Self::DAYS_TO_MONTH;
 
-    fn cast_to_duration(&self) -> Option<Duration> {
+    fn cast_to_duration(&self) -> Duration {
         match self {
-            ExpirationUnits::Day(d) => {
-                Some(Duration::from_hours((*d as u64) * Self::DAY_INTO_HOURS))
-            }
-            ExpirationUnits::Week(w) => {
-                Some(Duration::from_hours((*w as u64) * Self::WEEK_INTO_HOURS))
-            }
-            ExpirationUnits::Month(m) => {
-                Some(Duration::from_hours((*m as u64) * Self::MONTH_INTO_HOURS))
-            }
-            ExpirationUnits::Disable => None,
+            ExpirationUnits::Day(d) => Duration::from_hours((*d as u64) * Self::DAY_INTO_HOURS),
+            ExpirationUnits::Week(w) => Duration::from_hours((*w as u64) * Self::WEEK_INTO_HOURS),
+            ExpirationUnits::Month(m) => Duration::from_hours((*m as u64) * Self::MONTH_INTO_HOURS),
         }
     }
 
     // None is return when ExpirationUnits is disabled
     pub fn get_expiration_date(&self) -> Option<SystemTime> {
         let current_date = SystemTime::now();
-        let duration = self.cast_to_duration()?;
+        let duration = self.cast_to_duration();
         current_date.checked_sub(duration)
     }
 }
@@ -61,11 +51,12 @@ impl Default for ExpirationUnits {
 pub struct PageCache {
     #[serde(skip)]
     inner: PathBuf,
-    // TODO: Eventually, create a trait to hold cache define type.
-    cache: HashMap<Url, PathBuf>,
-    // TODO: Relocate this to the traits above
+    // what's the difference? is cache_dir a user defined preference to store cachecs to?
     cache_dir: PathBuf,
-    expiration_duration: ExpirationUnits,
+    // database linkage of urls to local caches.
+    caches: HashMap<Url, Cache>,
+    // policy to renew caches.
+    expiration_duration: Option<ExpirationUnits>,
 }
 
 // Store information from blender using minimal interface as possible.
@@ -79,7 +70,7 @@ impl PageCache {
     fn get_default_dir() -> IoResult<PathBuf> {
         let mut tmp = dirs::cache_dir().ok_or(Error::new(
             ErrorKind::NotFound,
-            "Unable to fetch cache directory! Must have permission to create cache directory!",
+            "Unable to find cache directory! More likely due to incompatible OS.",
         ))?;
         // append our program folder name.
         tmp.push(Self::CACHE_DIR);
@@ -88,15 +79,10 @@ impl PageCache {
     }
 
     // fetch path to cache file
-    #[inline]
     fn get_cache_path() -> IoResult<PathBuf> {
-        Ok(Self::get_default_dir()?.join(Self::CONFIG_NAME))
-    }
-
-    // private method, only used to save when cache has changed.
-    pub(crate) fn save(&mut self) -> IoResult<()> {
-        let data = serde_json::to_string(&self)?;
-        fs::write(&self.inner, data)
+        // we should at least try
+        let path = Self::get_default_dir()?.join(Self::CONFIG_NAME);
+        Ok(path)
     }
 
     // TODO: See where and how we can utilize this validation process?
@@ -147,7 +133,7 @@ impl PageCache {
     // suppressing this for now, I'm testing the program out without having to worry about invalidating cache files for now.
     // Currently used in commented code in PageCache::load() implementation.
 
-    #[allow(dead_code)]
+
     fn check_expiration(cache_path: impl AsRef<Path>) -> bool {
         let current = SystemTime::now();
         let fallback = current.clone();
@@ -169,7 +155,8 @@ impl PageCache {
                 // TODO: Enable via verbosity option
                 println!(
                     "Time still valid: Remaining {}hrs",
-                    duration.as_secs() / Self::SECONDS_TO_HOUR - (MAX_VALID_DAYS * Self::HOURS_TO_DAY)
+                    duration.as_secs() / Self::SECONDS_TO_HOUR
+                        - (MAX_VALID_DAYS * Self::HOURS_TO_DAY)
                 );
                 return true;
             }
@@ -184,108 +171,63 @@ impl PageCache {
         // use define path to cache file
         let path = Self::get_cache_path()?;
 
-        // TODO: For now I'm trying to test this out without having to redownload everything again from the internet source.
-        // use define path to cache file
-        // if Self::check_expiration(&path) == false {
-        //     return Ok(Self::default());
-        // }
+        let mut data: PageCache = match path.exists() {
+            true => {
+                let reader = BufReader::new(fs::File::open(&path)?);
+                serde_json::from_reader(reader)?
+            }
+            false => Self::default(),
+        };
 
-        let reader = BufReader::new(fs::File::open(&path)?);
-        let mut data: PageCache = serde_json::from_reader(reader)?;
         data.inner = path;
         Ok(data)
     }
 
-    fn generate_file_name(url: &Url) -> String {
-        static REPLACE_REGEX: LazyLock<Regex> =
-            LazyLock::new(|| Regex::new(r#"[/\\?%*:|."<>]"#).unwrap());
-
-        let mut file_name = url.to_string();
-        // Rule: find any invalid file name characters
-        // remove trailing slash
-        file_name.ends_with('/').then(|| file_name.pop());
-        // Replace any invalid characters with hyphens
-        REPLACE_REGEX.replace_all(&file_name, "-").to_string()
-    }
-
-    /// check and see if the url matches the cache,
-    /// otherwise, fetch the page from the internet, and save it to storage cache,
-    /// then return the page result.
-    pub fn fetch_or_update(&mut self, url: &Url) -> IoResult<String> {
-        // TODO can we avoid using to_owned()/clone()?
-        let path = self.cache.entry(url.clone()).or_insert({
-            let file_name = Self::generate_file_name(url);
-            let destination_path = self.cache_dir.join(file_name);
-
-            // Are we making the assumption that if the file is not in the entry then we can just presume it's valid?
-            // TODO: how can we run unit test on files that doesn't exist? Or do we need to write code to instantiate some file and cleanup afterward?
-            if !destination_path.exists() {
-                let response = attohttpc::get(url.as_ref()).send().map_err(Error::other)?;
-                match response.bytes() {
-                    Ok(body) => fs::write(&destination_path, body)?,
-                    Err(e) => eprintln!("Fail to get bytes from response! {e:?}"),
-                }
+    pub fn fetch(&mut self, url: &Url) -> IoResult<String> {
+        let result = self.caches.get(url);
+        let cache = match result {
+            Some(cache) => cache.clone(),
+            None => {
+                let cache = Cache::create(url.clone(), &self.cache_dir, &self.expiration_duration)?;
+                self.caches.insert(url.clone(), cache.clone());
+                cache
             }
-
-            destination_path
-        });
-
-        fs::read_to_string(path)
-    }
-
-    pub fn fetch(&mut self, url: &Url) -> Option<String> {
-        let path = self.cache.get(url)?;
-        fs::read_to_string(path).ok()
-    }
-}
-
-impl Drop for PageCache {
-    fn drop(&mut self) {
-        if let Err(e) = self.save() {
-            println!("Error saving cache file: {}", e);
-        }
+        };
+        cache.get_content()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::services::portal::tests::mock_base_url;
-
     use super::*;
+    use crate::cache::Cache;
+    use crate::services::portal::tests::mock_base_url;
 
     /* ExpirationUnits specific test */
     #[test]
     fn assure_cast_to_duration_succeed() {
-        let disable = ExpirationUnits::Disable;
-        let result = disable.cast_to_duration();
-        assert!(result.is_none());
-
         let unit = 4u64;
         let days = ExpirationUnits::Day(unit as i8);
         let result = days.cast_to_duration();
-        assert!(result.is_some_and(|f| f.eq(&Duration::from_hours(
+        assert!(result.eq(&Duration::from_hours(
             unit * ExpirationUnits::DAY_INTO_HOURS
-        ))));
+        )));
 
         let week = ExpirationUnits::Week(unit as i8);
         let result = week.cast_to_duration();
-        assert!(result.is_some_and(|f| f.eq(&Duration::from_hours(
+        assert!(result.eq(&Duration::from_hours(
             unit * ExpirationUnits::WEEK_INTO_HOURS
-        ))));
+        )));
 
         let month = ExpirationUnits::Month(unit as i8);
         let result = month.cast_to_duration();
-        assert!(result.is_some_and(|f| f.eq(&Duration::from_hours(
+        assert!(result.eq(&Duration::from_hours(
             unit * ExpirationUnits::MONTH_INTO_HOURS
-        ))));
+        )));
     }
 
     #[test]
     fn assure_get_expiration_date_succeed() {
-        let disable = ExpirationUnits::Disable;
-        let result = disable.get_expiration_date();
-        assert!(result.is_none());
-
         let unit = 4;
         let days = ExpirationUnits::Day(unit);
         let result = days.get_expiration_date();
@@ -321,26 +263,13 @@ mod tests {
     }
 
     #[test]
-    fn assure_save_succeed() {
-        // assure we can load pagecache.
-        let cache = PageCache::load();
-        assert!(cache.is_ok());
-
-        let mut cache = cache.unwrap();
-        // then save the file (no changes)
-        let result = cache.save();
-        // should succeed
-        assert!(result.is_ok());
-    }
-
-    #[test]
     fn assure_page_cache_load_succeed() {
         let cache = PageCache::load();
         assert!(cache.is_ok());
         let mut cache = cache.unwrap();
 
         let url = Url::parse("https://www.google.com").unwrap();
-        let content = cache.fetch_or_update(&url);
+        let content = cache.fetch(&url);
 
         assert!(content.is_ok());
     }
@@ -350,26 +279,16 @@ mod tests {
         let expected_file_name = "https---download-blender-org-release-Blender5-2";
         let file_name = "Blender5.2/";
         let url = mock_base_url().join(file_name).expect("Should join fine");
-        let result = PageCache::generate_file_name(&url);
+        let result = Cache::generate_file_name(&url);
         assert_eq!(result, expected_file_name);
-    }
-
-    #[test]
-    fn assure_fetch_or_update_succeed() {
-        let mut cache = PageCache::load().expect("Must be able to load PageCache!");
-        let url = Url::parse("https://www.google.com").expect("Should be able to parse url!");
-        let result = cache.fetch_or_update(&url);
-        assert!(result.is_ok());
     }
 
     #[test]
     fn assure_fetch_succeed() {
         let mut cache = PageCache::load().expect("Must be able to load PageCache!");
-        let url = Url::parse("https://www.google.com").expect("Should be able to parse");
+        let url = Url::parse("https://www.google.com").expect("Should be able to parse url!");
         let result = cache.fetch(&url);
-
-        // If the file exist, should be Some(), otherwise None.
-        assert!(result.is_some());
+        assert!(result.is_ok());
     }
 
     #[test]

@@ -564,9 +564,7 @@ pub(crate) mod tests {
     // TODO: Issue with TOCTOU.
     #[test]
     fn ensure_verify_checksum_overwrite_unmatched_checksum() {
-        let script_path = Blender::generate_script_path();
-        assert!(script_path.is_ok());
-        let script_path = script_path.unwrap();
+        let script_path = Blender::generate_script_path().expect("Must have a path for script!");
         fs::write(&script_path, b"Test")
             .expect("Need to overwrite existing script data for unit test!");
 

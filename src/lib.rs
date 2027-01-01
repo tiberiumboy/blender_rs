@@ -3,6 +3,7 @@
 #![cfg(not(doctest))]
 pub mod blend_file;
 pub mod blender;
+mod cache;
 pub mod constant;
 #[cfg(feature = "manager")]
 pub mod manager;

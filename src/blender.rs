@@ -162,9 +162,28 @@ pub struct Blender<State = Idle> {
 }
 
 impl Blender {
+    // *filter out any major version 3 or below. We will not be supporting legacy blender at the moment.
+    const MIN_MAJOR_VERSION: u64 = 3;
+    // God forbid that we'd live this long to see Blender 20 or something else...
+    const MAX_MAJOR_VERSION: u64 = 20;
+    // reasonable upperbound for minor version
+    const MAX_MINOR_VERSION: u64 = 128;
+
     #[inline]
     fn handle_parse(value: &str) -> Result<u64, BlenderError> {
         value.parse().map_err(BlenderError::ParseInt)
+    }
+
+    fn validate_version(major: u64, minor: u64, patch: u64) -> Option<Version> {
+        if major <= Self::MIN_MAJOR_VERSION || major > Self::MAX_MAJOR_VERSION {
+            return None;
+        }
+
+        if minor >= Self::MAX_MINOR_VERSION {
+            return None;
+        }
+
+        Some(Version::new(major, minor, patch))
     }
 
     // Adding rules to provide valid version schema for Blender software and this product controls
@@ -174,34 +193,39 @@ impl Blender {
         minor: &str,
         patch: Option<&str>,
     ) -> Option<Version> {
-        // *filter out any major version 3 or below. We will not be supporting legacy blender at the moment.
+        if major.trim().is_empty() || minor.trim().is_empty() {
+            return None;
+        }
+        use crate::utils::log_errors;
+
         let major: u64 = match major.parse() {
-            Ok(v) if v >= 3 => v,
-            Ok(_) => return None,
-            Err(e) => {
-                eprintln!("{e:?}");
+            Ok(v) => v,
+            Err(e) if log_errors() => {
+                eprintln!("Unable to parse version major number! {e:?}");
                 return None;
             }
+            _ => return None,
         };
 
         let minor: u64 = match minor.parse() {
             Ok(v) => v,
             Err(e) => {
-                eprintln!("{e:?}");
+                if log_errors() {
+                    eprintln!("Unable to parse version minor number! {e:?}");
+                }
                 return None;
             }
         };
 
-        let mut patch_number: u64 = 0;
-
-        if let Some(p) = patch {
-            patch_number = match p.parse() {
-                Ok(number) => number,
-                Err(_) => return None,
+        match patch.map(|p| p.parse::<u64>()) {
+            Some(Err(e)) if log_errors() => {
+                eprintln!("Unable to parse version patch number! {e:?}");
+                None
             }
+            Some(Err(_)) => None,
+            Some(Ok(patch_number)) => Self::validate_version(major, minor, patch_number),
+            _ => Self::validate_version(major, minor, 0),
         }
-
-        Some(Version::new(major, minor, patch_number))
     }
 
     /// Return the executable path to blender (Entry point for CLI)
@@ -241,16 +265,30 @@ impl Blender<Idle> {
         hash.finish()
     }
 
+    fn write_script_to_storage(path: impl AsRef<Path>, data: &[u8]) -> Result<(), IoError> {
+        // To resolve TOCTOU errors - we first save this to a tmp file by renaming the extension.
+        // Eventually we'll have to change this to utilize network chunks.
+        // Greatly optimize the speed to download and save to storage.
+        let mut tmp = path.as_ref().to_path_buf();
+        tmp.set_extension("tmp");
+        fs::write(&tmp, data)?;
+        fs::rename(tmp, &path)?;
+        Ok(())
+    }
+
     fn verify_checksum(path: impl AsRef<Path>, data: &[u8]) -> Result<(), BlenderError> {
         let content = fs::read(&path).map_err(BlenderError::IoError)?;
+
         let source = Self::calculate_checksum(data);
         let target = Self::calculate_checksum(&content);
+
         if source.ne(&target) {
-            fs::write(path, data).map_err(BlenderError::IoError)?;
+            Self::write_script_to_storage(path, data).map_err(BlenderError::IoError)?;
         }
         Ok(())
     }
 
+    /// Generate a desirable path for the python script
     fn generate_script_path() -> Result<PathBuf, BlenderError> {
         Ok(get_config_folder_path()
             .map_err(BlenderError::IoError)?
@@ -266,7 +304,7 @@ impl Blender<Idle> {
         if script_path.exists() {
             Self::verify_checksum(&script_path, data)?;
         } else {
-            fs::write(&script_path, data).map_err(BlenderError::IoError)?;
+            Self::write_script_to_storage(&script_path, data).map_err(BlenderError::IoError)?;
         }
         Ok(script_path)
     }
@@ -484,7 +522,7 @@ impl<State> Serialize for Blender<State> {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::{cmp::Ordering, fs::File};
+    use std::{cmp::Ordering, fs::File, io::Write};
 
     use super::*;
     #[cfg(target_os = "macos")]
@@ -564,27 +602,30 @@ pub(crate) mod tests {
     // TODO: Issue with TOCTOU.
     #[test]
     fn ensure_verify_checksum_overwrite_unmatched_checksum() {
-        let script_path = Blender::generate_script_path().expect("Must have a path for script!");
-        fs::write(&script_path, b"Test")
-            .expect("Need to overwrite existing script data for unit test!");
+        let mut fake_file = tempfile::NamedTempFile::new().expect("Must have a temp file!");
+        let _ = fake_file
+            .write(b"Test")
+            .expect("Must be able to write to data!");
+
+        let script_path = fake_file.path();
+        // Blender::write_script_to_storage(&script_path, )
+        // .expect("Must be able to create files for unit test purposes");
 
         let original_checksum = Blender::calculate_checksum(
-            &fs::read(&script_path)
+            &fs::read(script_path)
                 .expect("Should be able to read the file!")
                 .to_vec(),
         );
 
         let data = include_bytes!("./render.py");
-        let result = Blender::verify_checksum(&script_path, data);
+        let result = Blender::verify_checksum(script_path, data);
         assert!(result.is_ok());
-        assert_ne!(
-            Blender::calculate_checksum(
-                &fs::read(&script_path)
-                    .expect("Should be able to read the file!")
-                    .to_vec()
-            ),
-            original_checksum
-        )
+
+        let content = &fs::read(script_path)
+            .expect("Should be able to read the file!")
+            .to_vec();
+
+        assert_ne!(Blender::calculate_checksum(content), original_checksum)
     }
 
     #[test]
@@ -593,7 +634,10 @@ pub(crate) mod tests {
         assert!(script_path.is_ok());
         let script_path = script_path.unwrap();
 
-        fs::remove_file(&script_path).expect("Must be able to remove script file for unit test");
+        if script_path.exists() {
+            fs::remove_file(&script_path)
+                .expect("Must be able to remove script file for unit test");
+        }
         let result = Blender::get_script_path();
 
         assert!(result.is_ok());
@@ -777,11 +821,12 @@ pub(crate) mod tests {
         // assure successful result
         let version = Blender::parse_partial_version("4", "3", None);
         assert!(version.is_some());
+        // dropping blender support for anything below 3.
         let version = Blender::parse_partial_version("3", "0", Some("0"));
-        assert!(version.is_some());
+        assert!(version.is_none());
         // God forbid I live this long to see this version sematics.
         let version = Blender::parse_partial_version("999", "999", Some("999"));
-        assert!(version.is_some());
+        assert!(version.is_none());
 
         // if the value is below than 3 - return none, as we do not support blender 3.0 versions and below
         let version = Blender::parse_partial_version("2", "0", None);
@@ -794,5 +839,27 @@ pub(crate) mod tests {
 
         let version = Blender::parse_partial_version("4", "0", Some("B"));
         assert!(version.is_none());
+    }
+
+    // Test cases to ensure new behavior works:
+    #[test]
+    fn parse_partial_version_empty_string() {
+        assert!(Blender::parse_partial_version("", "0", None).is_none());
+    }
+
+    #[test]
+    fn parse_partial_version_whitespace_only() {
+        assert!(Blender::parse_partial_version("   ", "2", None).is_none());
+    }
+
+    #[test]
+    fn parse_partial_version_out_of_range_major() {
+        assert!(Blender::parse_partial_version("9999", "0", None).is_none());
+    }
+
+    #[test]
+    fn parse_partial_version_valid_input() {
+        let result = Blender::parse_partial_version("4", "2", Some("3"));
+        assert!(result.is_some_and(|m| m.major.eq(&4)));
     }
 }

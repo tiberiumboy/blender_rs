@@ -6,6 +6,9 @@ edition = "2021"
 [lib]
 crate-type = ["rlib"]
 
+[build]
+warings = "deny"
+
 [dependencies]
 dirs = "6"
 regex = "1.13"

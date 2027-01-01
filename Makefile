@@ -3,8 +3,7 @@ default:
 
 validate:
 	cargo update
-	cargo check
-	cargo clippy --all-targets
+	cargo clippy --all-targets --fix --allow-dirty
 	cargo llvm-cov
 
 build:

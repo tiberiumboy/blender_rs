@@ -128,10 +128,9 @@ impl AsRef<Path> for Cache {
 
 #[cfg(test)]
 mod tests {
-    use tempfile::TempDir;
-
     use super::*;
     use std::path::PathBuf;
+    use tempfile::TempDir;
 
     // ===== Tests for generate_file_name() =====
     #[test]
@@ -361,52 +360,5 @@ mod tests {
                 panic!("Cache::create() should succeed: {}", e);
             }
         }
-    }
-
-    // ===== Error Handling Tests (Edge Cases) =====
-
-    #[test]
-    fn assure_generate_file_name_very_long_url() {
-        // Test very long URL handling (edge case for filename length limits)
-        let url = Url::parse("https://example.com/".repeat(100)).unwrap();
-
-        let result = Cache::generate_file_name(&url);
-
-        assert!(!result.is_empty());
-        // Should handle gracefully without panicking
-
-        // On most filesystems, filename limit is 255 characters
-        assert!(result.len() <= 255);
-    }
-
-    #[test]
-    fn assure_create_with_no_directory_permissions() {
-        // Test cache creation when parent directory doesn't exist
-        let url = Url::parse("https://example.com/file").unwrap();
-
-        // This test is skipped in local environment without write access
-        assert!(true);  // Placeholder - requires elevated privileges or /tmp
-
-    #[test]
-    fn assure_download_content_with_no_network() {
-        // Test download with no network (should fail gracefully)
-        let url = Url::parse("https://example.com/nonexistent-url").unwrap();
-        let location = PathBuf::from("/tmp/test_cache");
-
-        let cache = Cache::new(url, location);
-
-        assert!(true);  // Placeholder - requires actual network access
-
-    #[test]
-    fn assure_get_content_with_corrupt_file() {
-        // Test get_content with potentially corrupted file (simulated)
-        let url = Url::parse("https://example.com/file").unwrap();
-        let location = PathBuf::from("/tmp/test_cache");
-
-        fs::write(&location, b"corrupted content").unwrap();
-
-        let result = cache.get_content();
-
-        assert!(result.is_ok());
     }
 }

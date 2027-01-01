@@ -58,7 +58,7 @@ impl Portal {
         // E.g. ~/Downloads/Blender/Blender4.2/
         let destination_path = download_path.join(Self::get_parent(major, minor));
 
-        if let Ok(content) = &cache.fetch_or_update(path) {
+        if let Ok(content) = &cache.fetch(path) {
             if let Ok(category) =
                 BlenderCategory::parse_content(content, major, minor, path, &destination_path)
             {
@@ -83,9 +83,7 @@ impl Portal {
         let parent = Self::get_base_url();
 
         // we fetch the content from the website above.
-        let content = cache
-            .fetch_or_update(&parent)
-            .map_err(ManagerError::IoError)?;
+        let content = cache.fetch(&parent).map_err(ManagerError::IoError)?;
 
         // Omit any blender version 2.8 and below
         // TODO: BUG: It's not omitting version 2.8 and below. Would like to omit any version 3.8 and below for now.

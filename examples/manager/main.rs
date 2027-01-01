@@ -128,9 +128,7 @@ fn main() {
               // },
               // Command::Delete { target } => todo!(),
         },
-        None => manager
-            .get_config()
-            .get_blenders()
+        None => Into::<Vec<BlenderData>>::into(manager.get_config().to_owned())
             .iter()
             .for_each(|v| println!("{v:?}")),
     }

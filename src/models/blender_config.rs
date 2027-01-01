@@ -22,24 +22,18 @@ impl BlenderConfig {
         self.install_path.join(category_folder_name)
     }
 
-    // Fetch best matching version of blender if provided, or latest version available if none was provided.
-    pub fn get_latest_blender_available(&self, version: &Version) -> Option<BlenderData> {
-        self.get_blender(version)
-            .or_else(|| self.get_blender_partial(version.major, version.minor))
-    }
-
     /// Return matching exact blender version
-    pub fn get_blender(&self, version: &Version) -> Option<BlenderData> {
+    pub fn get_blender_by_version(&self, version: &Version) -> Option<BlenderData> {
         self.blenders
             .iter()
             .find(|(k, _)| k.eq(&version))
             .map(|(_, v)| v.clone())
     }
 
-    // return a immutable reference list of installed blender.
-    // useful to display on website of some sort.
-    pub fn get_blenders(&self) -> Vec<BlenderData> {
-        self.blenders.values().map(|data| data.clone()).collect()
+    // Fetch best matching version of blender if provided, or latest version available if none was provided.
+    pub fn get_latest_blender_available(&self, version: &Version) -> Option<BlenderData> {
+        self.get_blender_by_version(version)
+            .or_else(|| self.get_blender_partial(version.major, version.minor))
     }
 
     pub fn set_install_path(&mut self, new_path: impl AsRef<Path>) {
@@ -123,6 +117,12 @@ impl From<BlenderConfig> for PathBuf {
     }
 }
 
+impl From<BlenderConfig> for Vec<BlenderData> {
+    fn from(value: BlenderConfig) -> Self {
+        value.blenders.values().cloned().collect()
+    }
+}
+
 #[cfg(test)]
 pub mod tests {
     use super::*;
@@ -178,10 +178,10 @@ pub mod tests {
         let version = Version::new(4, 0, 0);
         let config = mock_blender_config(Some(version.clone()));
 
-        let result = config.get_blender(&version);
+        let result = config.get_blender_by_version(&version);
         assert!(result.is_some());
 
-        let result = config.get_blender(&Version::new(4, 0, 1));
+        let result = config.get_blender_by_version(&Version::new(4, 0, 1));
         assert!(result.is_none());
     }
 
@@ -192,7 +192,7 @@ pub mod tests {
         let mut config = mock_blender_config(None);
 
         config.insert_blender(blender);
-        assert!(config.get_blender(&version).is_some());
+        assert!(config.get_blender_by_version(&version).is_some());
     }
 
     #[test]
@@ -244,7 +244,7 @@ pub mod tests {
     fn assure_get_blenders_success() {
         let version = Version::new(4, 0, 1);
         let config = mock_blender_config(Some(version.clone()));
-        let mut list = config.get_blenders();
+        let mut list: Vec<BlenderData> = config.into();
         assert!(list.pop().is_some_and(|b| b.get_version().eq(&version)));
     }
 

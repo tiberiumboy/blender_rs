@@ -91,7 +91,6 @@ impl Manager {
         let download_path: &PathBuf = &config.clone().into();
         let mut cache = Self::cache().write().unwrap();
         let portal = Portal::fetch(download_path, &mut cache)?;
-        cache.save().map_err(ManagerError::IoError)?;
         Ok(Self::new(config, portal))
     }
 
@@ -168,7 +167,7 @@ impl Manager {
 
     /// This will first check if blender is installed locally, otherwise download the version online.
     pub fn fetch_blender(&mut self, version: &Version) -> Result<BlenderData, ManagerError> {
-        let blender_data = match self.config.get_blender(version) {
+        let blender_data = match self.config.get_blender_by_version(version) {
             Some(blender) => blender.clone(),
             None => {
                 match self

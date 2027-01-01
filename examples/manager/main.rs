@@ -3,7 +3,7 @@
 // Requires feature flag "manager"
 #[cfg(feature = "manager")]
 use blender_rs::{
-    blender::{get_blend_config_from_local, Blender},
+    blender::{get_blend_config_from_local, BlenderData},
     manager::Manager,
     utils,
 };
@@ -91,9 +91,9 @@ fn main() {
     match args.command {
         Some(action) => match action {
             Command::Add { path } => {
-                let blender = Blender::from_executable(path)
+                let blender = BlenderData::from(path)
                     .expect("Path must point to valid blender executable location!");
-                if let Err(e) = manager.add_blender(&blender) {
+                if let Err(e) = manager.add_blender(blender) {
                     eprintln!("Fail to add blender! {e:?}");
                 }
                 let config = manager.get_config();

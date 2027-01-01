@@ -1,4 +1,4 @@
-use crate::blender::{Blender, BlenderError};
+use crate::blender::{Blender, BlenderData, BlenderError};
 use crate::services::packages::BlenderPath;
 use crate::services::packages::{download_link::DownloadLink, package::Package};
 use crate::utils::{get_extension, get_valid_arch};
@@ -189,7 +189,7 @@ impl BlenderCategory {
         &mut self,
         download_path: impl AsRef<Path>,
         target_version: &Version,
-    ) -> Result<Blender, BlenderError> {
+    ) -> Result<BlenderData, BlenderError> {
         // pop entry. we can mutate this now.
         let package = self
             .links

@@ -1,4 +1,4 @@
-use crate::blender::{Blender, BlenderData, Idle};
+use crate::blender::BlenderData;
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -23,28 +23,23 @@ impl BlenderConfig {
     }
 
     // Fetch best matching version of blender if provided, or latest version available if none was provided.
-    pub fn get_latest_blender_available(&self, version: &Version) -> Option<Blender> {
+    pub fn get_latest_blender_available(&self, version: &Version) -> Option<BlenderData> {
         self.get_blender(version)
             .or_else(|| self.get_blender_partial(version.major, version.minor))
     }
 
     /// Return matching exact blender version
-    pub fn get_blender(&self, version: &Version) -> Option<Blender> {
+    pub fn get_blender(&self, version: &Version) -> Option<BlenderData> {
         self.blenders
-            .values()
-            .find(|x| x.get_version().eq(version))
-            .and_then(|data| Blender::from_executable(data.get_executable()).ok())
+            .iter()
+            .find(|(k, _)| k.eq(&version))
+            .map(|(_, v)| v.clone())
     }
 
     // return a immutable reference list of installed blender.
     // useful to display on website of some sort.
-    pub fn get_blenders(&self) -> Vec<Blender> {
-        self.blenders.iter().fold(Vec::new(), |mut map, (_, data)| {
-            if let Ok(blender) = Blender::from_executable(data.get_executable()) {
-                map.push(blender);
-            }
-            map
-        })
+    pub fn get_blenders(&self) -> Vec<BlenderData> {
+        self.blenders.values().map(|data| data.clone()).collect()
     }
 
     pub fn set_install_path(&mut self, new_path: impl AsRef<Path>) {
@@ -53,7 +48,7 @@ impl BlenderConfig {
 
     /// Return a reference to matching partial version, but uses latest patch
     /// Major must match, Minor will match if greater than 0. Patch will always be the latest version possible.
-    pub(crate) fn get_blender_partial(&self, major: u64, minor: u64) -> Option<Blender<Idle>> {
+    pub(crate) fn get_blender_partial(&self, major: u64, minor: u64) -> Option<BlenderData> {
         let entry = self
             .blenders
             .values()
@@ -75,11 +70,11 @@ impl BlenderConfig {
                     }
                 }
 
-                // TODO: find a way to handle this better?
                 Some(item.to_owned())
             });
 
-        entry.and_then(|data| Blender::from_executable(data.get_executable()).ok())
+        // entry.and_then(|data| Blender::from_executable(data.get_executable()).ok())
+        entry
     }
 
     /// Remove any invalid blender path entry from BlenderConfig
@@ -88,16 +83,16 @@ impl BlenderConfig {
     }
 
     /// remove target blender
-    pub fn remove_blender(&mut self, blender: &Blender) -> Option<BlenderData> {
+    pub fn remove_blender(&mut self, blender: &BlenderData) -> Option<BlenderData> {
         self.blenders.remove(blender.get_version())
     }
 
     /// Append blender entry to database
     /// This will create a new record if the key does not exist, or update record, returning old value.
-    pub fn insert_blender(&mut self, blender: &Blender) -> Option<BlenderData> {
+    pub fn insert_blender(&mut self, blender: BlenderData) -> Option<BlenderData> {
         // If Some returns, it means we override record. None means no previous record exist and a new entry is added.
-        self.blenders
-            .insert(blender.get_version().to_owned(), blender.get_data().clone())
+        let version = blender.get_version();
+        self.blenders.insert(version.clone(), blender)
     }
 }
 
@@ -131,7 +126,7 @@ impl From<BlenderConfig> for PathBuf {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::blender::tests::{mock_blender, mock_blender_data};
+    use crate::blender::tests::mock_blender_data;
 
     pub fn mock_blender_config(blender: Option<Version>) -> BlenderConfig {
         let mut blenders = HashMap::new();
@@ -193,17 +188,17 @@ pub mod tests {
     #[test]
     fn assure_insert_blender_succeed() {
         let version = Version::new(4, 0, 0);
-        let blender = mock_blender(None, version.clone());
+        let blender = mock_blender_data(None, version.clone());
         let mut config = mock_blender_config(None);
 
-        config.insert_blender(&blender);
+        config.insert_blender(blender);
         assert!(config.get_blender(&version).is_some());
     }
 
     #[test]
     fn assure_remove_blender() {
         let version = Version::new(4, 0, 0);
-        let blender = mock_blender(None, version.clone());
+        let blender = mock_blender_data(None, version.clone());
         let mut config = mock_blender_config(Some(version.clone()));
 
         config.remove_blender(&blender);

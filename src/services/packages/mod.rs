@@ -1,4 +1,4 @@
-use crate::blender::Blender;
+use crate::blender::BlenderData;
 
 pub(crate) mod bundle;
 pub(crate) mod custom;
@@ -7,5 +7,5 @@ pub(crate) mod downloaded;
 pub(crate) mod package;
 
 pub(crate) trait BlenderPath {
-    fn get_blender(&self) -> Option<Blender>;
+    fn get_blender(&self) -> Option<BlenderData>;
 }

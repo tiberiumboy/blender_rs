@@ -1,4 +1,4 @@
-use crate::blender::Blender;
+use crate::blender::{Blender, BlenderData};
 use crate::services::category::BlenderCategory;
 use crate::services::packages::package::Package;
 use crate::{blender::ManagerError, page_cache::PageCache};
@@ -169,7 +169,7 @@ impl Portal {
     /// Should we download the blender instances from the internet?
     #[deprecated(note = "This is not used? Is this true?")]
     #[allow(dead_code)]
-    pub fn fetch_blender(&mut self, version: &Version) -> Result<Blender, ManagerError> {
+    pub fn fetch_blender(&mut self, version: &Version) -> Result<BlenderData, ManagerError> {
         let download_path = self.download_path.clone();
         match self.get_blender_state_by_version(version) {
             Some(category) => category
@@ -182,7 +182,10 @@ impl Portal {
     /// Download Blender of matching version, install on this machine, and returns blender struct.
     /// This function updates PageCache if not previously visited, hence the mutation requirement.
     // TODO: could this be made async?
-    pub(crate) fn download_blender(&mut self, version: &Version) -> Result<Blender, ManagerError> {
+    pub(crate) fn download_blender(
+        &mut self,
+        version: &Version,
+    ) -> Result<BlenderData, ManagerError> {
         // TODO: As a extra security measure, I would like to verify the hash of the content before extracting the files.
         // Main reason for fetching consts lib was to identify the host target hardware machine to provide extended diagnostic to manager for more info debugging through.
         let download_path = &self.download_path.clone();

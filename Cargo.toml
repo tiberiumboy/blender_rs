@@ -19,7 +19,7 @@ parking_lot = { version = "0.12", features = ["arc_lock"]}
 
 [dev-dependencies]
 clap = { version = "4.6", features = ["derive"] }
-# tempfile = "*" # TODO: Implement tempfile for blend files, blender installation, and cache validation
+tempfile = "*"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 zip = "9"

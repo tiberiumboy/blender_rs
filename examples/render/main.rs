@@ -2,6 +2,8 @@
 use blender_rs::blend_file::BlendFile;
 #[cfg(feature = "manager")]
 use blender_rs::blender::get_blend_config_from_local;
+#[cfg(feature = "manager")]
+use blender_rs::blender::Blender;
 // I'm not sure where did this went?
 // #[cfg(feature = "manager")]
 // use blender_rs::blender::ComputerGraphicsProgram;
@@ -78,10 +80,13 @@ fn render_with_manager() {
     // Fetch latest local version that meets the requirement version. We will not try to install,
     // so we will stop here and ask the user to load blender into configuration initially.
     let config = manager.get_config();
-    let blender = config
+    let data = config
         .get_latest_blender_available(&version)
         .expect("No local blender installation found! Must have at least one blender installed!");
     println!("Prepare blender configuration...");
+
+    let blender =
+        Blender::from_executable(data.get_executable()).expect("Must have blender installed");
 
     // Here we ask for the output path, for now we set our path in the same directory as our executable path.
     // This information will be display after render has been completed successfully.

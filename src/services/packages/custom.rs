@@ -1,5 +1,5 @@
 use crate::{
-    blender::{Blender, BlenderError},
+    blender::{Blender, BlenderData, BlenderError},
     services::packages::{package::PackageT, BlenderPath},
 };
 use semver::Version;
@@ -31,8 +31,8 @@ impl Custom {
 }
 
 impl BlenderPath for Custom {
-    fn get_blender(&self) -> Option<Blender> {
-        Blender::from_executable(&self.executable).ok()
+    fn get_blender(&self) -> Option<BlenderData> {
+        BlenderData::from(&self.executable).ok()
     }
 }
 

@@ -1,5 +1,5 @@
 use crate::{
-    blender::{Blender, Idle},
+    blender::BlenderData,
     services::packages::{downloaded::Downloaded, package::PackageT, BlenderPath},
 };
 use serde::{Deserialize, Serialize};
@@ -22,8 +22,8 @@ impl Bundle {
 }
 
 impl BlenderPath for Bundle {
-    fn get_blender(&self) -> Option<Blender<Idle>> {
-        Blender::from_executable(&self.executable).ok()
+    fn get_blender(&self) -> Option<BlenderData> {
+        BlenderData::from(&self.executable).ok()
     }
 }
 

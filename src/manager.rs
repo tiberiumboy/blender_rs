@@ -130,14 +130,18 @@ impl Manager {
 
     /// Add a new blender installation to the manager list.
     /// Returns old blender value that was replaced by the new updated value.
-    pub fn add_blender(&mut self, blender: &Blender) -> Result<Option<BlenderData>, ManagerError> {
+    pub fn add_blender(
+        &mut self,
+        blender: BlenderData,
+    ) -> Result<Option<BlenderData>, ManagerError> {
         // Returns None if previously doesn't exist, or Some(old_value) when the record has been updated.
         Ok(self.config.insert_blender(blender))
     }
 
     /// Remove blender installation from the manager list.
     pub fn remove_blender(&mut self, blender: &Blender) -> Result<(), ManagerError> {
-        let _ = self.config.remove_blender(blender);
+        let data: BlenderData = blender.clone().into();
+        let _ = self.config.remove_blender(&data);
         Ok(())
     }
 
@@ -163,34 +167,36 @@ impl Manager {
     }
 
     /// This will first check if blender is installed locally, otherwise download the version online.
-    pub fn fetch_blender(&mut self, version: &Version) -> Result<Blender, ManagerError> {
-        match self.config.get_blender(version) {
-            Some(blender) => Ok(blender.clone()),
+    pub fn fetch_blender(&mut self, version: &Version) -> Result<BlenderData, ManagerError> {
+        let blender_data = match self.config.get_blender(version) {
+            Some(blender) => blender.clone(),
             None => {
                 match self
                     .config
                     .get_blender_partial(version.major, version.minor)
                 {
-                    Some(blender) => Ok(blender),
+                    Some(blender) => blender,
                     None => {
                         // If we can't find the exact version, then we can try get the latest version available (provided Patch must be less than installed blender version patch), otherwise, download from the internet.
                         let blender = self.portal.download_blender(version)?;
                         // Expects no history previously stored due to match conditions above. If it breaks, something is seriously wrong.
-                        if let Some(old_value) = self.add_blender(&blender)? {
+                        if let Some(old_value) = self.add_blender(blender.clone())? {
                             panic!("Record contain existing record, but filter above assure we didn't have it? {old_value:?}\n{:?}", blender);
                         }
-                        Ok(blender)
+                        blender
                     }
                 }
             }
-        }
+        };
+
+        Ok(blender_data)
     }
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::blender::tests::mock_blender;
+    use crate::blender::tests::{mock_blender, mock_blender_data};
     use crate::models::blender_config::tests::{get_install_path, mock_blender_config};
     use crate::services::portal::tests::mock_portal;
 
@@ -262,7 +268,7 @@ pub(crate) mod tests {
         let result = mock.fetch_blender(&version);
         assert!(result.is_ok_and(|f| f.get_version().eq(&version)));
 
-        let invalid = Version::new(4, 2, 2);
+        let invalid = Version::new(4, 3, 2);
         let result = mock.fetch_blender(&invalid);
         assert!(result.is_err());
     }
@@ -282,9 +288,9 @@ pub(crate) mod tests {
 
     #[test]
     fn ensure_add_blender_succeed() {
-        let blender = mock_blender(None, Version::new(4, 2, 0));
+        let blender = mock_blender_data(None, Version::new(4, 2, 0));
         let mut manager = mock_manager(None, None);
-        let result = manager.add_blender(&blender);
+        let result = manager.add_blender(blender);
         assert!(result.is_ok());
     }
 

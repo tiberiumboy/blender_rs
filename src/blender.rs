@@ -229,10 +229,6 @@ impl Blender {
     pub fn from_executable(executable: impl AsRef<Path>) -> Result<Blender<Idle>, BlenderError> {
         Blender::<Idle>::check_version(executable)
     }
-
-    pub(crate) fn get_data(&self) -> &BlenderData {
-        &self.data
-    }
 }
 
 impl Blender<Idle> {
@@ -327,6 +323,12 @@ impl Blender<Idle> {
             process,
             state: PhantomData::<Process>,
         })
+    }
+}
+
+impl From<Blender> for BlenderData {
+    fn from(value: Blender) -> Self {
+        value.data
     }
 }
 

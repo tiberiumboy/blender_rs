@@ -227,10 +227,10 @@ impl From<Downloaded> for Version {
 pub(crate) mod tests {
     use super::*;
     use crate::services::packages::download_link::tests::mock_downloadlink;
-    use std::{fs, str::FromStr};
+    use std::fs;
 
     pub(crate) fn mock_downloaded() -> Downloaded {
-        let path = PathBuf::from_str("./").expect("Should be valid for unit test purposes");
+        let path = tempfile::tempdir().expect("Must have a temp directory to run unit test!");
         let path = fs::canonicalize(path).expect("Should expand path fully");
         let download_link = mock_downloadlink();
         Downloaded::new(download_link, path.to_path_buf())

@@ -27,7 +27,8 @@ pub struct DownloadLink {
 }
 
 impl DownloadLink {
-    fn new(file_name: String, download_url: Url, version: Version) -> DownloadLink {
+    // pub(crate) is used for unit testing squite.
+    pub(crate) fn new(file_name: String, download_url: Url, version: Version) -> DownloadLink {
         Self {
             file_name,
             download_url,
@@ -147,7 +148,7 @@ impl PackageT for DownloadLink {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::*;
+    use super::*; // I'm using super here, thus able to see and access all function implementations?
 
     pub(crate) fn mock_downloadlink() -> DownloadLink {
         let version = Version::new(4, 0, 1);
